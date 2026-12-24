@@ -245,16 +245,17 @@ void main(){
 const FRAG = `
 varying vec3 vC; varying float vPx;
 void main(){
+  // A clean cut: the picture is built from shifted frames, so this edge comes out round and smooth by itself.
   vec2 q=(gl_PointCoord-.5)*2.; float d=dot(q,q); if(d>1.) discard;
-  // Close dots are glossy beads, far ones are soft specks.
-  float near=smoothstep(4.,11.,vPx);
-  vec3 n=vec3(q.x,-q.y,sqrt(max(1.-d,0.)));
-  float k=max(dot(n,normalize(vec3(-.5,.65,.6))),0.);
-  float rim=pow(1.-n.z,2.5)*max(n.x*.7+.3,0.);
-  vec3 bead=vC*(.16+1.05*k)+vec3(1.)*pow(max(dot(n,normalize(vec3(-.35,.5,.8))),0.),46.)*.75+vec3(.2,.7,.9)*rim*.6;
-  vec3 c=mix(vC,bead,near);
-  float soft=mix(1.-smoothstep(.35,1.,d)*.75,1.-smoothstep(.86,1.,d),near);
-  gl_FragColor=vec4(c,soft);
+  // Every dot is a lit bead. Tiny ones get a broad, gentle highlight, close ones a tight one and a coloured edge.
+  float near=smoothstep(5.,14.,vPx), round_=smoothstep(2.,4.5,vPx);
+  vec3 n=vec3(q.x,-q.y,sqrt(1.-d));
+  float k=max(dot(n,vec3(-.4915,.6390,.5898)),0.);
+  float s=max(dot(n,vec3(-.3480,.4971,.7954)),0.); s*=s; s*=s; float wide=s*s; s=wide*wide; s*=s; s*=mix(1.,s*s,near); // to the 32nd, or the 96th up close
+  float edge=1.-n.z; edge*=edge;
+  vec3 bead=vC*(.17+mix(1.3,1.04,near)*k+.12*wide)+vec3(.95,.97,1.)*s*mix(.16,.72,near)
+    +(vec3(.2,.7,.9)*max(n.x*.75-n.y*.35,0.)+vec3(.42,.32,1.)*max(-n.x*.6-n.y*.7,0.))*edge*.42*near;
+  gl_FragColor=vec4(mix(vC,bead,round_),1.);
 }`;
 
 /** Words on a dark pill, so they stay readable in front of thousands of dots. */
@@ -318,7 +319,7 @@ export default {
     U.floorY = { value: FLOOR };
     U.globeY = { value: GLOBE_Y };
     U.heroAt = { value: HERO };
-    const skin = (mirror) => new THREE.ShaderMaterial({ uniforms: { ...U, mirror: { value: mirror } }, vertexShader: VERT, fragmentShader: FRAG, alphaToCoverage: true });
+    const skin = (mirror) => new THREE.ShaderMaterial({ uniforms: { ...U, mirror: { value: mirror } }, vertexShader: VERT, fragmentShader: FRAG });
     const cloud = new THREE.Points(geo, skin(0));
     const echo = new THREE.Points(low, skin(1)); // the same dots seen in the polished floor
     cloud.frustumCulled = echo.frustumCulled = false;

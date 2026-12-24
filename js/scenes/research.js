@@ -1,6 +1,7 @@
 // Research agent: loose documents settle into a wall, a sheet of light lifts facts out of them,
 // every fact is checked against its source line, and only the ones that hold become the brief.
-import { THREE, P, FONT, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, random, gloss, metal, glow, setGlow, many, mesh, box, roundedBox, stage, dust } from '../kit.js';
+import { THREE, P, FONT, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, random, metal, glow, setGlow, many, mesh, box, roundedBox, stage, dust } from '../kit.js';
+import { lean, TURN } from './skills.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const COLS = 7, ROWS = 4, DOCS = COLS * ROWS, SPARE = 12, SHEETS = DOCS + SPARE;
@@ -12,8 +13,9 @@ const FLOOR = 0.02;
 /** Twelve different page designs in one picture. */
 function pageAtlas() {
   const c = document.createElement('canvas');
-  c.width = c.height = 1024;
+  c.width = c.height = 2048; // twice as fine as the drawing below counts
   const g = c.getContext('2d');
+  g.scale(2, 2);
   const W = 256, H = 1024 / 3, r = random(21);
   const papers = ['#eef0fa', '#e4e9f6', '#f1ece0', '#e9e6f8', '#eef0fa', '#dfeaf2', '#f0eee8', '#e6e8f4', '#eceefa', '#efe6da', '#e2e6f5', '#eef1f8'];
   const inks = ['#5546ff', '#26304f', '#8a5a33', '#7a5cf0', '#1f7f97', '#2a86a0', '#394068', '#5b62a0', '#6a54e8', '#a0673a', '#2f3a6b', '#1f7f97'];
@@ -58,14 +60,14 @@ function pageAtlas() {
   }
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
 
 /** What is printed on a fact: red channel = ink, green channel = accent. */
 function mask(w, h, draw) {
   const c = document.createElement('canvas');
-  const px = Math.min(200, 1024 / w);
+  const px = Math.min(420, 2048 / w);
   c.width = Math.round(w * px);
   c.height = Math.round(h * px);
   const g = c.getContext('2d');
@@ -80,7 +82,7 @@ function mask(w, h, draw) {
   };
   draw(pen);
   const t = new THREE.CanvasTexture(c);
-  t.anisotropy = 8;
+  t.anisotropy = 16;
   return t;
 }
 
@@ -106,8 +108,10 @@ function paperMaterials(map) {
       .replace('#include <common>', '#include <common>\nvarying float vX; uniform float uScan, uScanOn;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float q = vX - uScan;
-        totalEmissiveRadiance += vec3(.10,.62,.80) * diffuseColor.rgb * uScanOn * (exp(-q*q*60.)*.95 + (q < 0. ? exp(q*1.5)*.42 : 0.));`);
+        totalEmissiveRadiance += vec3(.10,.62,.80) * diffuseColor.rgb * uScanOn * (exp(-q*q*60.)*.95 + (q < 0. ? exp(q*1.5)*.42 : 0.));`)
+      .replace('#include <map_fragment>', 'diffuseColor *= texture2D(map, vMapUv, -.6);');
   };
+  lean(face);
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.onBeforeCompile = (s) => {
     s.uniforms.uT = shared.uT;
@@ -138,7 +142,7 @@ function factMaterial(w, h, a, b, shards) {
     uBody: { value: new THREE.Color() }, uInk: { value: new THREE.Color() }, uAccent: { value: new THREE.Color() }, uLift: { value: 0 },
     uCrack: { value: 0 }, uFall: { value: 0 }, uFloor: { value: -4 },
   };
-  const m = new THREE.MeshPhysicalMaterial({ roughness: 0.42, metalness: 0.02, clearcoat: 0.35, clearcoatRoughness: 0.35, envMapIntensity: 0.7 });
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.38, metalness: 0.02, envMapIntensity: 0.8 });
   m.customProgramCacheKey = () => (shards ? 'fact-shards' : 'fact');
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, u);
@@ -149,10 +153,11 @@ function factMaterial(w, h, a, b, shards) {
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vP; varying float vF; uniform sampler2D uA, uB; uniform vec3 uBody, uInk, uAccent; uniform float uSwap, uLift;')
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 mk = mix(texture2D(uA, vP).rg, texture2D(uB, vP).rg, uSwap) * step(.5, vF);
+        vec2 mk = mix(texture2D(uA, vP, -.6).rg, texture2D(uB, vP, -.6).rg, uSwap) * step(.5, vF);
         diffuseColor.rgb = mix(mix(uBody, uInk, mk.r), uAccent, mk.g);`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uLift;');
   };
+  lean(m);
   m.u = u;
   return m;
 }
@@ -280,7 +285,9 @@ export default {
 
   create() {
     const group = new THREE.Group();
-    group.add(stage(17, 0x10142e, { grid: 1.4 }));
+    const ground = stage(17, 0x10142e, { grid: 1.4 });
+    lean(ground.material);
+    group.add(ground);
     const haze = new THREE.Mesh(new THREE.PlaneGeometry(34, 20), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,
       vertexShader: 'varying vec2 u; void main(){ u=uv-.5; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
@@ -303,6 +310,7 @@ export default {
     sheet.setAttribute('aBend', bend);
     const papers = many(sheet, face, SHEETS, { colors: true });
     papers.customDepthMaterial = depth;
+    papers.renderOrder = 1; // after everything that stands in front of the wall
     group.add(papers);
     const sources = new Set(FACTS.slice(0, KEEP).map((f) => f.src[1] * COLS + f.src[0]));
     const docs = Array.from({ length: SHEETS }, (_, i) => {
@@ -380,11 +388,11 @@ export default {
     /* the brief */
     const page = new THREE.Group();
     page.position.set(0, 2.92, 3.0);
-    const back = box(3.78, 5.2, 0.12, new THREE.MeshStandardMaterial({ color: 0xc3c8e6, roughness: 0.5 }), { r: 0.06 });
+    const back = box(3.78, 5.2, 0.12, lean(new THREE.MeshStandardMaterial({ color: 0xc3c8e6, roughness: 0.5 })), { r: 0.06 });
     back.receiveShadow = false; // the pieces sit almost on it, so their shadows would only speckle
     const titleMask = mask(W, 0.76, (p) => { p.text('Company brief', 0.2, 0.41, 0.42, 'left', 780); p.bar(0.2, 0.69, 3.16, 0.03, true); });
     const title = mesh(roundedBox(W, 0.76, DEPTH, 0.05, 3), factMaterial(W, 0.76, titleMask, null, false));
-    const plinth = box(4.5, 0.3, 1.5, gloss(0x1a1e42, 0.25), { r: 0.1 });
+    const plinth = box(4.5, 0.3, 1.5, lean(new THREE.MeshStandardMaterial({ color: 0x1a1e42, roughness: 0.2, metalness: 0.1, envMapIntensity: 1.4 })), { r: 0.1 });
     const edge = box(4.1, 0.035, 0.03, glow(P.cyan, 1.5), { r: 0.012, shadow: false });
     page.add(back, title);
     group.add(page, plinth, edge);
@@ -416,6 +424,7 @@ export default {
 
       update({ p, t }) {
         motes.tick(t);
+        TURN.value = (TURN.value + 0.618034) % 1;
         shared.uT.value = t;
 
         /* scanner */

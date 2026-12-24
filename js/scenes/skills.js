@@ -1,5 +1,5 @@
 // What I work with, as a custom mechanical keyboard. Every cap is one real skill; hover says which project used it.
-import { THREE, P, FONT, clamp, lerp, seg, smooth, inOut, damp, pulse, clay, gloss, metal, many, roundedBox, stage, dust } from '../kit.js';
+import { THREE, P, FONT, clamp, lerp, seg, smooth, inOut, damp, pulse, metal, many, roundedBox, stage, dust } from '../kit.js';
 
 /* ---- the keys ---- */
 const VIOLET = 0, CYAN = 1, PAPER = 2, CORAL = 3, DARK = 4;
@@ -67,6 +67,53 @@ const LAYOUTS = [
 const Y = { pcb: 0.5, plate: 0.66, housing: 0.69, stem: 1.02, cap: 1.17, capH: 0.52 };
 const U = 0.8; // world units per key unit
 
+/* ---- light, made cheap ---- */
+// Shared with research.js. This scene fills the screen with glossy caps, and the stock material prices every pixel for four lamps. This does the same sums with
+// a leaner highlight, one shadow rotation instead of five, and the two small lamps as plain soft light. matte is for the desk: no room reflections.
+export const TURN = { value: 0 }; // turns the shadow samples a little every frame, so their grain averages out to a smooth edge
+export function lean(m, matte = false) {
+  const was = m.onBeforeCompile, own = Object.hasOwn(m, 'customProgramCacheKey') ? m.customProgramCacheKey() : was;
+  m.onBeforeCompile = (s, r) => {
+    was.call(m, s, r);
+    s.uniforms.shadeTurn = TURN;
+    s.fragmentShader = s.fragmentShader
+      .replace('void main() {', `
+        uniform float shadeTurn;
+        float shade(){
+          #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+            if (!receiveShadow) return 1.;
+            vec3 c = vDirectionalShadowCoord[0].xyz / vDirectionalShadowCoord[0].w; c.z += directionalLightShadows[0].shadowBias;
+            if (c.x < 0. || c.x > 1. || c.y < 0. || c.y > 1. || c.z > 1.) return 1.;
+            float a = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))) + shadeTurn) * 6.2831853;
+            vec2 k = vec2(cos(a), sin(a)) * directionalLightShadows[0].shadowRadius / directionalLightShadows[0].shadowMapSize.x; mat2 q = mat2(k.x, k.y, -k.y, k.x);
+            return .2 * (texture(directionalShadowMap[0], vec3(c.xy + q * vec2(.316, 0.), c.z)) + texture(directionalShadowMap[0], vec3(c.xy + q * vec2(-.404, .37), c.z))
+              + texture(directionalShadowMap[0], vec3(c.xy + q * vec2(.062, -.704), c.z)) + texture(directionalShadowMap[0], vec3(c.xy + q * vec2(.509, .664), c.z)) + texture(directionalShadowMap[0], vec3(c.xy + q * vec2(-.934, -.165), c.z)));
+          #else
+            return 1.;
+          #endif
+        }
+        void main() {`)
+      .replace('#include <lights_physical_fragment>', `
+        vec3 lV = normalize(vViewPosition), lD = diffuseColor.rgb * (1. - metalnessFactor), lF = mix(vec3(.04), diffuseColor.rgb, metalnessFactor);
+        float lR = clamp(roughnessFactor, .05, 1.), lG = 1.;`)
+      .replace('#include <lights_fragment_begin>', `
+        { float a2 = lR * lR; a2 *= a2; vec3 sum = getHemisphereLightIrradiance(hemisphereLights[0], normal) + ambientLightColor, high = vec3(0.);
+          for (int i = 0; i < 2; i++) {
+            vec3 L = directionalLights[i].direction; float nl = saturate(dot(normal, L));
+            if (nl > 0.) { vec3 c = directionalLights[i].color * nl; if (i == 0) c *= shade(); sum += c;
+              ${matte ? 'float lh = saturate(dot(L, normalize(L + lV))), f = 1. - lh, g = f * f; high += c * (.04 + .96 * g * g * f) * .5 / (nl + saturate(dot(normal, lV)) + .01);' : 'vec3 h = normalize(L + lV); float nh = saturate(dot(normal, h)), lh = saturate(dot(L, h)), d = nh * nh * (a2 - 1.) + 1.; high += c * a2 / (d * d * max(.1, lh * lh) * (lR * 4. + 2.));'} }
+            vec3 q = pointLights[i].position + vViewPosition; float r2 = dot(q, q), w = saturate(1. - r2 * r2 / pow4(pointLights[i].distance));
+            sum += pointLights[i].color * (w * w * saturate(dot(normal, q) * inversesqrt(r2)) * pow(r2, -.5 * pointLights[i].decay)); }
+          sum += getIBLIrradiance(normal);
+          reflectedLight.directDiffuse = sum * lD * RECIPROCAL_PI;
+          ${matte ? 'reflectedLight.directSpecular = high * RECIPROCAL_PI;' : 'vec2 ab = textureLod(dfgLUT, vec2(lR, saturate(dot(normal, lV))), 0.).rg; reflectedLight.directSpecular = (high * RECIPROCAL_PI * lF + getIBLRadiance(lV, normal, lR) * (lF * ab.x + ab.y)) * lG;'} }`)
+      .replace('#include <lights_fragment_maps>', '').replace('#include <lights_fragment_end>', '');
+  };
+  const key = `lean${matte}${own}`;
+  m.customProgramCacheKey = () => key;
+  return m;
+}
+
 /* ---- geometry ---- */
 /** One sculpted 1u cap. Its corners can be pushed apart per instance, so one shape makes every width. */
 function capGeometry() {
@@ -115,43 +162,45 @@ function slab(shape, height, chamfer, segments = 1) {
   return g;
 }
 
-/** All legends on one 1024px sheet. Returns the texture and each key's rectangle. */
+/** All legends on one sheet, about twice as fine as the closest close-up shows them. One channel, so it stays small. */
 function atlas() {
-  const S = 1024, PX = 190, H = 0.76;
+  const SW = 4096, SH = 2048, PX = 580, H = 0.7, GAP = 24;
   const cv = document.createElement('canvas');
-  cv.width = cv.height = S;
+  cv.width = SW; cv.height = SH;
   const c = cv.getContext('2d');
+  c.fillStyle = '#000'; c.fillRect(0, 0, SW, SH);
   c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
   let x = 0, y = 0;
   const rects = KEYS.map((k, i) => {
     if (!k.text) return { u: 0, v: 0, du: 0, dv: 0, w: 1, h: 1 };
-    const w = LAYOUTS[0].at[i].w - 0.36, W = Math.floor(w * PX), hh = Math.floor(H * PX);
-    if (x + W > S) { x = 0; y += hh + 4; }
+    const w = LAYOUTS[0].at[i].w - 0.31, W = Math.floor(w * PX), hh = Math.floor(H * PX);
+    if (x + W > SW) { x = 0; y += hh + GAP; }
     const lines = k.text.split('|');
     const set = (n) => { c.font = `760 ${n}px ${FONT}`; if ('fontStretch' in c) c.fontStretch = 'condensed'; };
-    let size = lines.length > 1 ? 70 : 84;
+    let size = PX * (lines.length > 1 ? 0.375 : 0.46);
     set(size);
     const wide = Math.max(...lines.map((l) => c.measureText(l).width));
-    size = Math.min(size, (size * (W - 14)) / wide);
+    size = Math.min(size, (size * (W - PX * 0.07)) / wide);
     set(size);
-    lines.forEach((l, n) => c.fillText(l, x + W / 2, y + hh / 2 + size * 0.34 + (n - (lines.length - 1) / 2) * size * 1.0));
-    const r = { u: x / S, v: y / S, du: W / S, dv: hh / S, w, h: H };
-    x += W + 4;
+    lines.forEach((l, n) => c.fillText(l, x + W / 2, y + hh / 2 + size * 0.33 + (n - (lines.length - 1) / 2) * size * 0.95));
+    const r = { u: x / SW, v: y / SH, du: W / SW, dv: hh / SH, w, h: H };
+    x += W + GAP;
     return r;
   });
-  if (y + H * PX > S) console.error('legend sheet overflows');
+  if (y + H * PX > SH) console.error('legend sheet overflows');
   const map = new THREE.CanvasTexture(cv);
+  map.format = THREE.RedFormat;
   map.anisotropy = 16;
-  return { map, rects };
+  return { map, rects, px: PX };
 }
 
-function capMaterials(map) {
+function capMaterials(map, px) {
   const stretch = (s) => {
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 aExt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += sign(position.xz) * aExt;');
   };
-  const skin = new THREE.MeshPhysicalMaterial({ roughness: 0.56, metalness: 0, clearcoat: 0.12, clearcoatRoughness: 0.4, envMapIntensity: 1.1 });
+  const skin = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0, envMapIntensity: 1.1 });
   skin.onBeforeCompile = (s) => {
     s.uniforms.legends = { value: map };
     stretch(s);
@@ -164,15 +213,16 @@ function capMaterials(map) {
         uniform sampler2D legends; varying float vDim; varying vec3 vP; varying float vTop; varying vec4 vRect; varying vec2 vLeg; varying vec3 vInk; varying vec4 vLit; float ink;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         { vec2 q = vP.xz / vLeg + .5; vec2 uv = vec2(vRect.x + clamp(q.x, 0., 1.) * vRect.z, 1. - vRect.y - clamp(q.y, 0., 1.) * vRect.w);
-          float a = texture2D(legends, uv).a, w = clamp(length(fwidth(vP.xz)) * 190. * .4, .12, .5);
+          float a = texture2D(legends, uv, -.6).r, w = clamp(length(fwidth(vP.xz)) * ${px}. * .4, .12, .5);
           ink = smoothstep(.5 - w, .5 + w, a) * step(.5, vTop) * step(abs(q.x - .5), .5) * step(abs(q.y - .5), .5) * step(.001, vRect.z);
           diffuseColor.rgb = mix(diffuseColor.rgb, vInk, ink) * vDim; }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 1., ink);')
-      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularF90 *= 1. - ink; material.clearcoat *= 1. - ink;')
+      .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nlG = 1. - ink * .45;')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         { float low = 1. - clamp(vP.y / ${Y.capH.toFixed(2)}, 0., 1.);
           totalEmissiveRadiance += vLit.rgb * vLit.a * (low * low * 1.4 + .13) * (1. - ink) + vInk * ink * vLit.a * .12 * step(.6, vInk.r); }`);
   };
+  lean(skin);
   const depth = new THREE.MeshDepthMaterial();
   depth.onBeforeCompile = stretch;
   return { skin, depth };
@@ -193,6 +243,7 @@ export default {
     const desk = stage(40, 0x0e1126);
     desk.material.envMapIntensity = 0.12;
     desk.material.roughness = 1;
+    lean(desk.material, true);
     group.add(desk);
     const motes = dust(130, [18, 8, 14]);
     group.add(motes);
@@ -205,9 +256,10 @@ export default {
     const shared = { t: { value: 0 }, wave: { value: 0 }, waveOn: { value: 0 }, cA: { value: new THREE.Color(P.violet) }, cB: { value: new THREE.Color(P.cyan) }, from: { value: new THREE.Vector2() } };
 
     /* ---- case, plate and circuit board, once per layout ---- */
-    const alu = new THREE.MeshStandardMaterial({ color: 0xaeb5dc, roughness: 0.34, metalness: 0.72, envMapIntensity: 1.7 });
-    const aluDark = new THREE.MeshStandardMaterial({ color: 0x4a5190, roughness: 0.36, metalness: 0.75, envMapIntensity: 1.5 });
-    const steel = new THREE.MeshStandardMaterial({ color: 0x6f78b8, roughness: 0.34, metalness: 0.7, envMapIntensity: 1.6 });
+    const alu = lean(new THREE.MeshStandardMaterial({ color: 0xaeb5dc, roughness: 0.34, metalness: 0.72, envMapIntensity: 1.7 }));
+    const aluDark = lean(new THREE.MeshStandardMaterial({ color: 0x4a5190, roughness: 0.36, metalness: 0.75, envMapIntensity: 1.5 }));
+    const steel = lean(new THREE.MeshStandardMaterial({ color: 0x6f78b8, roughness: 0.34, metalness: 0.7, envMapIntensity: 1.6 }));
+    const fibre = lean(new THREE.MeshStandardMaterial({ color: 0x1d1f63, roughness: 0.5, metalness: 0.05 }));
     const cases = LAYOUTS.map((L) => {
       const W = L.w + 0.8, D = L.d + 0.8, g = new THREE.Group();
       const well = rounded(THREE.Path, L.w + 0.14, L.d + 0.14, 0.14);
@@ -240,7 +292,7 @@ export default {
       const plate = cast(new THREE.Mesh(slab(cut, 0.06, 0.012), steel));
 
       const pcb = new THREE.Group();
-      pcb.add(cast(new THREE.Mesh(slab(rounded(THREE.Shape, L.w, L.d, 0.12), 0.06, 0.01), clay(0x1d1f63, 0.5))));
+      pcb.add(cast(new THREE.Mesh(slab(rounded(THREE.Shape, L.w, L.d, 0.12), 0.06, 0.01), fibre)));
       const trace = document.createElement('canvas');
       trace.width = 1024; trace.height = Math.round((1024 * L.d) / L.w);
       const c = trace.getContext('2d'), px = 1024 / L.w;
@@ -254,7 +306,7 @@ export default {
       });
       const tm = new THREE.CanvasTexture(trace);
       tm.colorSpace = THREE.SRGBColorSpace; tm.anisotropy = 8;
-      const print = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.d), new THREE.MeshStandardMaterial({ map: tm, transparent: true, roughness: 0.35, metalness: 0.3 }));
+      const print = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.d), lean(new THREE.MeshStandardMaterial({ map: tm, transparent: true, roughness: 0.35, metalness: 0.3 })));
       print.rotation.x = -Math.PI / 2; print.position.y = 0.064;
       pcb.add(print);
 
@@ -271,6 +323,7 @@ export default {
       spill.position.y = 0.03;
       spill.scale.setScalar(U);
       turn.add(spill);
+      frame.children[0].renderOrder = -2; plate.renderOrder = -1;
       g.add(base, pcb, plate, frame);
       board.add(g);
       return { g, base, pcb, plate, frame, spill, glows: [band.material.uniforms.power, spill.material.uniforms.power], W, D };
@@ -289,7 +342,7 @@ export default {
         return out;
       }
     }
-    const cable = new THREE.Mesh(new THREE.TubeGeometry(new Coil(), 1100, 0.05, 6), gloss(0x7d6bff, 0.3));
+    const cable = new THREE.Mesh(new THREE.TubeGeometry(new Coil(), 1000, 0.05, 6), lean(new THREE.MeshStandardMaterial({ color: 0x7d6bff, roughness: 0.24, metalness: 0.1, envMapIntensity: 1.3 })));
     cable.castShadow = cable.receiveShadow = true;
     const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.42, 20), metal(0xc9cff0, 0.25));
     plug.rotation.z = Math.PI / 2;
@@ -299,26 +352,29 @@ export default {
     turn.add(cable, plug);
 
     /* ---- caps, switches, light under each key ---- */
-    const { map, rects } = atlas();
-    const { skin, depth } = capMaterials(map);
+    const { map, rects, px } = atlas();
+    const { skin, depth } = capMaterials(map, px);
     const geo = capGeometry();
     const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(N * n), n);
     const A = { aExt: attr(2), aRect: attr(4), aLeg: attr(2), aInk: attr(3), aLit: attr(4), aDim: attr(1) };
     A.aDim.setUsage(THREE.DynamicDrawUsage);
     for (const k in A) geo.setAttribute(k, A[k]);
     A.aLit.setUsage(THREE.DynamicDrawUsage);
+    // Drawn nearest row first and before everything under them, so covered pixels are never shaded.
+    const slot = (i) => N - 1 - i;
     const caps = many(geo, skin, N, { colors: true });
+    caps.renderOrder = -3;
     caps.customDepthMaterial = depth;
     const col = new THREE.Color();
     const light = KEYS.map((k) => new THREE.Color(SKIN[k.skin].light));
     KEYS.forEach((k, i) => {
       const r = rects[i];
-      caps.setColorAt(i, col.set(SKIN[k.skin].cap));
-      A.aRect.setXYZW(i, r.u, r.v, r.du, r.dv);
-      col.set(SKIN[k.skin].ink); A.aInk.setXYZ(i, col.r, col.g, col.b);
+      caps.setColorAt(slot(i), col.set(SKIN[k.skin].cap));
+      A.aRect.setXYZW(slot(i), r.u, r.v, r.du, r.dv);
+      col.set(SKIN[k.skin].ink); A.aInk.setXYZ(slot(i), col.r, col.g, col.b);
     });
-    const housings = many(roundedBox(0.54, 0.36, 0.54, 0.07, 2), new THREE.MeshPhysicalMaterial({ color: 0x5059a4, roughness: 0.25, clearcoat: 0.8, envMapIntensity: 1.4 }), N);
-    const stems = many(roundedBox(0.2, 0.34, 0.2, 0.03, 2), new THREE.MeshStandardMaterial({ roughness: 0.4 }), N, { colors: true });
+    const housings = many(roundedBox(0.54, 0.36, 0.54, 0.07, 2), lean(new THREE.MeshStandardMaterial({ color: 0x5059a4, roughness: 0.2, envMapIntensity: 1.6 })), N);
+    const stems = many(roundedBox(0.2, 0.34, 0.2, 0.03, 2), lean(new THREE.MeshStandardMaterial({ roughness: 0.4 })), N, { colors: true });
     KEYS.forEach((k, i) => stems.setColorAt(i, col.set(SKIN[k.skin].light)));
     const haloGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const haloLit = attr(4);
@@ -333,6 +389,7 @@ export default {
     const touch = many(new THREE.BoxGeometry(1, 0.6, 1), new THREE.MeshBasicMaterial(), N, { shadow: false });
     touch.visible = false;
     touch.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 30);
+    stems.renderOrder = housings.renderOrder = -2;
     board.add(caps, housings, stems, halos, touch);
 
     const lampA = new THREE.PointLight(P.violet, 0, 5, 1.8), lampB = new THREE.PointLight(P.coral, 0, 5, 1.8);
@@ -348,9 +405,9 @@ export default {
       cases.forEach((c, i) => { c.g.visible = c.spill.visible = i === m; });
       const L = LAYOUTS[m];
       KEYS.forEach((k, i) => {
-        const a = L.at[i], r = rects[i], s = m && a ? Math.min(k.text.includes('|') ? 0.88 : 1.12, (a.w - 0.36) / r.w) : 1;
-        A.aExt.setXY(i, a ? (a.w - 1) / 2 : 0, a ? (a.d - 1) / 2 : 0);
-        A.aLeg.setXY(i, r.w * s, r.h * s);
+        const a = L.at[i], r = rects[i], s = m && a ? Math.min(k.text.includes('|') ? 0.98 : 1.1, (a.w - 0.31) / r.w) : 1;
+        A.aExt.setXY(slot(i), a ? (a.w - 1) / 2 : 0, a ? (a.d - 1) / 2 : 0);
+        A.aLeg.setXY(slot(i), r.w * s, r.h * s);
         touch.put(i, a ? { x: a.x, y: Y.cap + 0.2, z: a.z, sx: a.w, sy: 1, sz: a.d } : { y: -50, s: 0 });
       });
       touch.done();
@@ -384,6 +441,7 @@ export default {
       update({ p, t, dt, pointer }) {
         const T = calm ? 0 : t;
         motes.tick(T);
+        TURN.value = (TURN.value + 0.618034) % 1;
         shared.t.value = T;
         const L = LAYOUTS[mode], C = cases[mode];
 
@@ -422,7 +480,7 @@ export default {
         let lampX = 0, lampZ = 0, lampW = 0.0001, active = 0;
         for (let i = 0; i < N; i++) {
           const a = L.at[i];
-          if (!a) { caps.put(i, { y: -50, s: 0 }); housings.put(i, { y: -50, s: 0 }); stems.put(i, { y: -50, s: 0 }); halos.put(i, { y: -50, s: 0 }); continue; }
+          if (!a) { caps.put(slot(i), { y: -50, s: 0 }); housings.put(i, { y: -50, s: 0 }); stems.put(i, { y: -50, s: 0 }); halos.put(i, { y: -50, s: 0 }); continue; }
           const g = groupOf[i], n = order[i];
           hover[i] = damp(hover[i], i === over ? 1 : 0, 14, dt || 0.016);
 
@@ -445,7 +503,7 @@ export default {
           // While one row plays, the others step back into the dark.
           const mine = g < 0 ? 0 : g === 0 ? 1 - smooth(seg(p, 0.5, 0.53)) : g === 1 ? smooth(seg(p, 0.5, 0.53)) * (1 - smooth(seg(p, 0.75, 0.775))) : smooth(seg(p, 0.75, 0.775));
           const solo = smooth(seg(p, 0.25, 0.29)) * (1 - smooth(seg(p, 0.835, 0.85)));
-          A.aDim.setX(i, (1 - solo * (1 - mine) * (KEYS[i].skin === PAPER ? 0.76 : 0.62) * (1 - hover[i])) * (1 - focus * (1 - hover[i]) * 0.45));
+          A.aDim.setX(slot(i), (1 - solo * (1 - mine) * (KEYS[i].skin === PAPER ? 0.76 : 0.62) * (1 - hover[i])) * (1 - focus * (1 - hover[i]) * 0.45));
           const travel = clamp(press, -0.4, 1.3) * 0.2 + hover[i] * 0.22 - crest * 0.36;
 
           /* arrival */
@@ -456,7 +514,7 @@ export default {
           const y = Y.cap + f * (5.15 + Math.sin(a.x * 0.9 + a.z * 1.3) * 0.28 + sway) - dip * 0.24 - travel;
           const spread = 1 + 0.12 * f;
           const tip = L.rows === 4 ? (a.r - 1.4) * -0.035 : 0;
-          caps.put(i, { x: a.x * spread, y, z: a.z * (1 + 0.55 * f), rx: tip + f * Math.sin(i * 2.4 + T * 0.5 * (calm ? 0 : 1)) * 0.16, rz: f * Math.cos(i * 1.7 + T * 0.4 * (calm ? 0 : 1)) * 0.13 });
+          caps.put(slot(i), { x: a.x * spread, y, z: a.z * (1 + 0.55 * f), rx: tip + f * Math.sin(i * 2.4 + T * 0.5 * (calm ? 0 : 1)) * 0.16, rz: f * Math.cos(i * 1.7 + T * 0.4 * (calm ? 0 : 1)) * 0.13 });
 
           drop(seg(p, 0.055 + far * 0.035, 0.09 + far * 0.035));
           const sy = offPlate + FALL[0] * 0.75 - FALL[1] * 0.05;
@@ -464,7 +522,7 @@ export default {
           stems.put(i, { x: a.x, y: Y.stem + 0.08 + sy - Math.max(travel, 0) * (f > 0.01 ? 0 : 1), z: a.z });
           halos.put(i, { x: a.x, y: Y.plate + 0.075 + offPlate, z: a.z, sx: a.w + 0.5, sz: a.d + 0.5 });
           const c = light[i];
-          A.aLit.setXYZW(i, c.r, c.g, c.b, lit[i]);
+          A.aLit.setXYZW(slot(i), c.r, c.g, c.b, lit[i]);
           haloLit.setXYZW(i, c.r, c.g, c.b, (lit[i] * 1.1 + 0.1) * (1 - apart * 0.8));
         }
         caps.done(); housings.done(); stems.done(); halos.done();

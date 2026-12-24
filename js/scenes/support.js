@@ -3,7 +3,7 @@
 // The machine slides past the origin (rather than the camera chasing it) so shadows stay sharp at every stop.
 import {
   THREE, P, clamp, lerp, seg, smooth, inOut, outExpo, outBack, pulse, random,
-  gloss, clay, metal, glow, setGlow, mesh, box, many, roundedBox, panel, label, wire, stage, dust, FONT,
+  glow, setGlow, mesh, box, many, roundedBox, panel, label, wire, dust, FONT,
 } from '../kit.js';
 
 const X = [0, 9.6, 20.4, 32.4]; // where each quarter happens
@@ -11,6 +11,75 @@ const RAIL = 0.42;
 const CHECK_X = [-2.4, 0, 2.4].map((x) => X[2] + x);
 const CHECK_P = [0.555, 0.61, 0.665]; // the instant each stamp lands
 const PRESS = 0.88;
+
+/* ---- surfaces, tuned for small graphics chips ---- */
+const CHUNK = THREE.ShaderChunk;
+// The stock shadow turns its samples by a different angle at every pixel, which leaves grain on cloth and paper.
+// Four fixed samples are cleaner, crisper at the edge and need no trigonometry.
+const SHADOW = CHUNK.shadowmap_pars_fragment.replace(/float phi = [\s\S]*?\) \* 0\.2;/, `vec2 a = texelSize * vec2( 1.55, .55 ), b = vec2( -a.y, a.x ) ;
+				shadow = .25 * ( texture( shadowMap, vec3( shadowCoord.xy + a, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - a, shadowCoord.z ) )
+					+ texture( shadowMap, vec3( shadowCoord.xy + b, shadowCoord.z ) ) + texture( shadowMap, vec3( shadowCoord.xy - b, shadowCoord.z ) ) );`);
+const DARK = CHUNK.lights_fragment_begin.replace('( NUM_POINT_LIGHTS > 0 ) && defined( RE_Direct )', '0');
+const crisp = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SHADOW); };
+/** far: out of reach of the two small lamps, so it can skip them. */
+const far = (s) => { crisp(s); s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', DARK); };
+const tuned = (m, how = crisp) => { m.onBeforeCompile = how; return m; };
+const matte = (o, how = far) => tuned(new THREE.MeshLambertMaterial(o), how);
+/**
+ * Stand-in for MeshStandardMaterial at roughly half the price: the same soft light, a highlight from each lamp and one
+ * reflection of the studio, with the heavy microfacet arithmetic replaced by close fits.
+ */
+function solid({ roughness = 0.5, metalness = 0, envMapIntensity = 1, ...o }, how = crisp) {
+  const m = new THREE.MeshLambertMaterial(o);
+  const a2 = Math.max(roughness, 0.12) ** 4, n = 2 / a2 - 2;
+  const feel = { value: new THREE.Vector4(metalness, n, (n + 2) / (8 * Math.PI), envMapIntensity) }, rough = { value: roughness };
+  m.onBeforeCompile = (s) => {
+    how(s);
+    s.uniforms.feel = feel; s.uniforms.rough = rough;
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 feel; uniform float rough; vec3 shine;')
+      .replace('#include <lights_lambert_pars_fragment>', CHUNK.lights_lambert_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
+        `float h = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) );
+        reflectedLight.directDiffuse += irradiance * ( BRDF_Lambert( material.diffuseColor ) + shine * ( feel.z * exp2( feel.y * log2( max( h, .001 ) ) ) ) );`))
+      .replace('#include <lights_lambert_fragment>', `#include <lights_lambert_fragment>
+        shine = mix( vec3( .04 ), diffuseColor.rgb, feel.x ); material.diffuseColor *= 1. - feel.x;`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        #ifdef ENVMAP_TYPE_PMREM
+        { float v = saturate( dot( normal, geometryViewDir ) ); vec4 r = rough * vec4( -1., -.0275, -.572, .022 ) + vec4( 1., .0425, 1.04, -.04 );
+          float k = min( r.x * r.x, exp2( -9.28 * v ) ) * r.x + r.y; vec2 ab = vec2( -1.04, 1.04 ) * k + r.zw;
+          reflectedLight.indirectDiffuse += getIBLRadiance( geometryViewDir, normal, rough ) * feel.w * ( shine * ab.x + ab.y ); }
+        #endif`);
+  };
+  m.customProgramCacheKey = () => `solid${how}`;
+  return m;
+}
+const shelfOf = new Map();
+const once = (key, make) => shelfOf.get(key) ?? shelfOf.set(key, make()).get(key);
+const clay = (color, roughness = 0.55) => once(`c${color}|${roughness}`, () => solid({ color, roughness, metalness: 0.05 }));
+const gloss = (color, roughness = 0.22) => once(`g${color}|${roughness}`, () => solid({ color, roughness: roughness * 0.9, metalness: 0.12, envMapIntensity: 1.25 }));
+const metal = (color, roughness = 0.28) => once(`m${color}|${roughness}`, () => solid({ color, roughness: roughness * 1.3, metalness: 0.8, envMapIntensity: 2.2 }));
+/** Lacquer, for the one or two small things that deserve it. */
+const lacquer = (color, roughness) => tuned(new THREE.MeshPhysicalMaterial({ color, roughness, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.12 }));
+
+/** Floor with a fine grid that melts into the night. Solid, and drawn after everything standing on it. */
+function ground(radius, color, grid) {
+  const m = matte({ color }, (s) => {
+    crisp(s);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position.xy;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG;').replace('#include <fog_fragment>', `
+      vec2 at = vG / ${grid.toFixed(2)}, w = fwidth(at), g = abs(fract(at - .5) - .5) / (w * 1.15);
+      vec2 on = (1. - min(g, 1.)) * (1. - smoothstep(.08, .3, w));
+      gl_FragColor.rgb += vec3(.055, .066, .154) * max(on.x, on.y);
+      #include <fog_fragment>
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, smoothstep(${(radius * 0.45).toFixed(2)}, ${radius.toFixed(2)}, length(vG)));`);
+  });
+  m.customProgramCacheKey = () => `ground${radius}|${grid}`;
+  const g = new THREE.Mesh(new THREE.CircleGeometry(radius, 64), m);
+  g.rotation.x = -Math.PI / 2;
+  g.receiveShadow = true;
+  g.renderOrder = 2;
+  return g;
+}
 
 /* ---- small builders ---- */
 const place = (g, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
@@ -47,6 +116,16 @@ const extrude = (shape, depth, bevel, segments = 4, curveSegments = 14, offset =
   const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: offset, bevelSegments: segments, curveSegments });
   return g.translate(0, 0, -depth / 2);
 };
+/** A ticket: both short ends are bitten by a row of round perforations. */
+function ticketShape(w, h, bites = 5) {
+  const s = new THREE.Shape(), x = w / 2, y = h / 2, step = h / bites, r = step * 0.27;
+  s.moveTo(-x, -y); s.lineTo(x, -y);
+  for (let i = 0; i < bites; i++) s.absarc(x, -y + (i + 0.5) * step, r, -Math.PI / 2, Math.PI / 2, true);
+  s.lineTo(x, y); s.lineTo(-x, y);
+  for (let i = bites - 1; i >= 0; i--) s.absarc(-x, -y + (i + 0.5) * step, r, Math.PI / 2, -Math.PI / 2, true);
+  s.closePath();
+  return s;
+}
 function gearShape(teeth, inner, outer, holes) {
   const s = new THREE.Shape(), a = (Math.PI * 2) / teeth;
   for (let i = 0; i < teeth; i++) {
@@ -72,7 +151,7 @@ function tickShape() {
 }
 
 /** A loft: rings of points, each ring given by ring(v, angle, out). Real cloth volume, not a flat cut-out. */
-function loft(rows, cols, ring) {
+function loft(rows, cols, ring, turn = false) {
   const pos = [], uv = [], idx = [], o = new THREE.Vector3();
   for (let i = 0; i <= rows; i++) for (let j = 0; j <= cols; j++) {
     const v = i / rows, u = j / cols;
@@ -81,7 +160,13 @@ function loft(rows, cols, ring) {
   }
   for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
     const a = i * (cols + 1) + j, b = a + cols + 1;
-    idx.push(a, b, a + 1, b, b + 1, a + 1);
+    turn ? idx.push(a, a + 1, b, b, a + 1, b + 1) : idx.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  // Spread the print by real distance around the cloth, so motifs keep their shape on the front and at the sides.
+  for (let i = 0; i <= rows; i++) {
+    const at = i * (cols + 1), go = [0];
+    for (let j = 1; j <= cols; j++) { const a = (at + j) * 3; go.push(go[j - 1] + Math.hypot(pos[a] - pos[a - 3], pos[a + 1] - pos[a - 2], pos[a + 2] - pos[a - 1])); }
+    for (let j = 0; j <= cols; j++) uv[(at + j) * 2] = go[j] / go[cols];
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -91,68 +176,88 @@ function loft(rows, cols, ring) {
   return g;
 }
 
-/** Block-printed cotton: motifs, a border at the hem, an embroidered neck and a buttoned placket. */
+/** Block-printed cotton: motifs, a border at the hem, an embroidered neck and a buttoned placket. Drawn at 2048 so the print holds up close. */
 function cotton(sleeve) {
-  const W = 1024, H = sleeve ? 512 : 1024;
+  const W = sleeve ? 1024 : 2048, H = W;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const x = c.getContext('2d');
-  x.fillStyle = '#f3ae35'; x.fillRect(0, 0, W, H);
-  const flower = (cx, cy, r, col) => {
+  const gold = '#f3ae35', navy = '#33248f', cream = '#fff4d8';
+  x.fillStyle = gold; x.fillRect(0, 0, W, H);
+  const flower = (cx, cy, r, col, heart, sx = 1) => {
+    x.save(); x.translate(cx, cy); x.scale(sx, 1);
     x.fillStyle = col;
-    for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283; x.beginPath(); x.ellipse(cx + Math.cos(a) * r, cy + Math.sin(a) * r, r * 0.62, r * 0.3, a, 0, 7); x.fill(); }
-    x.beginPath(); x.arc(cx, cy, r * 0.3, 0, 7); x.fill();
+    for (let k = 0; k < 6; k++) { const a = (k / 6) * 6.283; x.beginPath(); x.ellipse(Math.cos(a) * r, Math.sin(a) * r, r * 0.66, r * 0.34, a, 0, 7); x.fill(); }
+    x.fillStyle = heart; x.beginPath(); x.arc(0, 0, r * 0.42, 0, 7); x.fill();
+    x.restore();
   };
-  const step = sleeve ? 128 : 73;
-  for (let j = 0; j * step < H; j++) for (let i = 0; i * step < W; i++) flower((i + (j % 2) / 2 + 0.25) * step, (j + 0.5) * step, sleeve ? 13 : 9, '#fff1cf');
-  const band = (y, h) => {
-    x.fillStyle = '#3a2a9c'; x.fillRect(0, y, W, h);
-    x.fillStyle = '#fff1cf'; x.fillRect(0, y + h * 0.08, W, h * 0.06); x.fillRect(0, y + h * 0.86, W, h * 0.06);
-    const n = sleeve ? 10 : 22;
-    for (let i = 0; i < n; i++) flower(((i + 0.5) / n) * W, y + h / 2, h * 0.2, '#ffd98a');
+  // Cloth is stretched differently on body and sleeve; sx keeps the flowers round on both.
+  const nx = sleeve ? 5 : 15, ny = sleeve ? 7 : 12, r = 27, sx = sleeve ? 1.45 : 0.84;
+  for (let j = 0; j < ny; j++) for (let i = 0; i <= nx; i++) flower(((i + (j % 2) / 2) / nx) * W, ((j + 0.5) / ny) * H * (sleeve ? 0.82 : 0.87), r, cream, navy, sx);
+  const stitch = (y) => { x.strokeStyle = '#c67f1c'; x.lineWidth = sleeve ? 6 : 7; x.setLineDash([22, 14]); x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); x.setLineDash([]); };
+  const band = (y, h, n) => {
+    x.fillStyle = navy; x.fillRect(0, y, W, h);
+    x.fillStyle = cream; x.fillRect(0, y + h * 0.07, W, h * 0.07); x.fillRect(0, y + h * 0.86, W, h * 0.07);
+    for (let i = 0; i < n; i++) {
+      flower(((i + 0.5) / n) * W, y + h / 2, h * 0.17, '#ffd37a', navy, sleeve ? 1.3 : 1);
+      x.fillStyle = cream; x.beginPath(); x.ellipse((i / n) * W, y + h / 2, h * 0.05 * (sleeve ? 1.3 : 1), h * 0.13, 0, 0, 7); x.fill();
+    }
   };
-  if (sleeve) band(H * 0.84, H * 0.16);
+  if (sleeve) { band(H * 0.82, H * 0.155, 6); stitch(H * 0.795); }
   else {
-    band(H * 0.885, H * 0.1);
+    band(H * 0.878, H * 0.105, 20); stitch(H * 0.866); stitch(H * 0.992);
     // u = .25 is the middle of the chest
-    const m = W * 0.25;
-    x.fillStyle = '#3a2a9c'; x.beginPath(); x.moveTo(m - 74, 0); x.lineTo(m + 74, 0); x.lineTo(m + 40, H * 0.36); x.lineTo(m, H * 0.41); x.lineTo(m - 40, H * 0.36); x.fill();
-    x.strokeStyle = '#ffd98a'; x.lineWidth = 5; x.beginPath(); x.moveTo(m - 60, 0); x.lineTo(m - 30, H * 0.345); x.lineTo(m, H * 0.385); x.lineTo(m + 30, H * 0.345); x.lineTo(m + 60, 0); x.stroke();
-    x.fillStyle = '#fff6e2'; x.fillRect(m - 11, 0, 22, H * 0.34);
-    for (let k = 0; k < 5; k++) { x.fillStyle = '#3a2a9c'; x.beginPath(); x.arc(m, H * (0.045 + k * 0.066), 8, 0, 7); x.fill(); }
+    const m = W * 0.25, k = W / 1024;
+    const yoke = (a, b2, y1, y2) => { x.beginPath(); x.moveTo(m - a * k, 0); x.lineTo(m + a * k, 0); x.lineTo(m + b2 * k, H * y1); x.lineTo(m, H * y2); x.lineTo(m - b2 * k, H * y1); x.closePath(); };
+    x.fillStyle = navy; yoke(112, 62, 0.36, 0.415); x.fill();
+    x.strokeStyle = '#ffd37a'; x.lineWidth = 6 * k; yoke(95, 48, 0.345, 0.388); x.stroke();
+    x.fillStyle = cream; x.beginPath(); x.roundRect(m - 21 * k, -20, 42 * k, H * 0.335 + 20, 8 * k); x.fill();
+    for (let q = 0; q < 5; q++) {
+      const y = H * (0.045 + q * 0.064);
+      x.fillStyle = navy; x.beginPath(); x.arc(m, y, 11 * k, 0, 7); x.fill();
+      x.fillStyle = '#8f83e0'; x.beginPath(); x.arc(m - 3 * k, y - 3 * k, 3.6 * k, 0, 7); x.fill();
+    }
     // side slits
-    for (const u of [0, 0.5, 1]) x.clearRect(u * W - 9, H * 0.76, 18, H);
+    for (const u of [0, 0.5, 1]) x.clearRect(u * W - 9 * k, H * 0.76, 18 * k, H);
   }
   const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.82, side: THREE.DoubleSide, alphaTest: sleeve ? 0 : 0.5 });
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 16; t.flipY = false;
+  // Shadows come from the far side of the cloth. From the near side it would shade itself in a fine weave.
+  return solid({ map: t, roughness: 0.86, envMapIntensity: 0.8, side: sleeve ? THREE.FrontSide : THREE.DoubleSide, shadowSide: THREE.BackSide, alphaTest: sleeve ? 0 : 0.5 });
 }
-
 function kurta() {
   const g = new THREE.Group();
   const H = 3.0;
-  // v 0 = shoulders, 1 = hem
-  const half = (v) => (v < 0.09 ? lerp(0.24, 0.66, Math.sin((v / 0.09) * 1.57)) : v < 0.3 ? lerp(0.66, 0.6, (v - 0.09) / 0.21) : lerp(0.6, 0.98, ((v - 0.3) / 0.7) ** 1.15));
-  const body = loft(46, 88, (v, a, o) => {
-    const fold = Math.cos(a * 9 + v * 1.5) * 0.045 * seg(v, 0.28, 1) + Math.sin(a * 5 - v * 3) * 0.02 * v;
-    const w = half(v) + fold, d = lerp(0.17, 0.33, smooth(seg(v, 0, 0.9))) + fold * 1.5;
-    const drop = v < 0.09 ? 0.17 * (v / 0.09) ** 1.4 : 0.17 + (v - 0.09) / 0.91 * (H - 0.17);
-    o.set(Math.cos(a) * w, -drop, Math.sin(a) * d);
-  });
+  // v 0 = neck, 1 = hem. The shoulder slopes away from the neck and the sleeve picks up the same line.
+  const half = (v) => (v < 0.09 ? lerp(0.2, 0.6, Math.sin((v / 0.09) * 1.57)) : v < 0.3 ? lerp(0.6, 0.57, smooth((v - 0.09) / 0.21)) : lerp(0.57, 0.98, ((v - 0.3) / 0.7) ** 1.25));
+  const full = (n, k) => Math.sign(n) * Math.abs(n) ** k; // fuller than an ellipse, like a chest
+  const body = loft(48, 88, (v, a, o) => {
+    const low = smooth(seg(v, 0.3, 1));
+    const fold = Math.cos(a * 8 + v * 1.2) * 0.05 * low + Math.sin(a * 5 - v * 2.4) * 0.018 * low;
+    // Two soft creases running from the armholes towards the waist.
+    const side = Math.abs(Math.cos(a)), crease = Math.exp(-(((side - 0.86 + v * 0.9) / 0.09) ** 2)) * pulse(v, 0.1, 0.2, 0.3, 0.5) * 0.022;
+    const w = half(v) + fold, d = lerp(0.17, 0.34, smooth(seg(v, 0, 0.9))) + fold * 1.4 - crease;
+    const drop = v < 0.09 ? 0.19 * (v / 0.09) ** 1.6 : 0.19 + (v - 0.09) / 0.91 * (H - 0.19);
+    const k = lerp(0.78, 1, low);
+    o.set(full(Math.cos(a), k) * w, -drop, full(Math.sin(a), k) * d);
+  }, true);
   g.add(mesh(body, cotton(false)));
   const cloth = cotton(true);
   for (const s of [-1, 1]) {
-    const arm = loft(24, 28, (v, a, o) => {
-      const r = lerp(0.225, 0.155, v) * (1 + Math.sin(v * 26 + a) * 0.035);
-      const reach = v * 1.62, bend = 0.62 - v * 0.2; // hangs, slightly out from the body
-      const cx = 0.5 + Math.sin(bend) * reach * 0.98, cy = -0.2 - Math.cos(bend) * reach;
-      o.set(s * (cx + Math.cos(a) * r * Math.cos(bend)), cy + Math.cos(a) * r * Math.sin(bend), Math.sin(a) * r * 0.85 + 0.02);
-    });
+    // Starts inside the shoulder, rolls over it, then hangs with a slight bend at the elbow.
+    const line = new THREE.CubicBezierCurve3(new THREE.Vector3(0.34, -0.27, 0), new THREE.Vector3(0.74, -0.34, 0), new THREE.Vector3(0.92, -0.8, 0.02), new THREE.Vector3(1.17, -1.66, 0.07));
+    const c = new THREE.Vector3(), d = new THREE.Vector3();
+    const arm = loft(34, 32, (v, a, o) => {
+      line.getPoint(v, c); line.getTangent(v, d);
+      const ripple = (Math.sin(v * 21 + Math.sin(a) * 1.3) * 0.5 + Math.sin(v * 34 - a) * 0.25) * pulse(v, 0.2, 0.42, 0.62, 0.92) * 0.05;
+      const tall = lerp(lerp(0.235, 0.215, seg(v, 0, 0.3)), 0.175, smooth(seg(v, 0.3, 1))) * (1 + ripple), deepR = lerp(lerp(0.15, 0.19, smooth(seg(v, 0, 0.3))), 0.15, smooth(seg(v, 0.4, 1))) * (1 + ripple);
+      o.set(s * (c.x - d.y * Math.cos(a) * tall), c.y + d.x * Math.cos(a) * tall, c.z + Math.sin(a) * deepR);
+    }, s > 0);
     g.add(mesh(arm, cloth));
   }
   // mandarin collar
   const collar = loft(5, 40, (v, a, o) => { const r = 0.235 - v * 0.02; o.set(Math.cos(a) * r, -0.03 + v * 0.17 - Math.max(0, Math.sin(a)) * 0.05, Math.sin(a) * r * 0.75); });
-  const navy = clay(0x3a2a9c, 0.8).clone(); navy.side = THREE.DoubleSide;
+  const navy = solid({ color: 0x33248f, roughness: 0.8, side: THREE.DoubleSide, shadowSide: THREE.BackSide });
   g.add(mesh(collar, navy));
   // wooden hanger and the cable that lifts it
   const hook = new THREE.CatmullRomCurve3([[0, 0.02, 0], [0, 0.32, 0], [0.13, 0.42, 0], [0.13, 0.57, 0], [0, 0.65, 0], [-0.12, 0.57, 0]].map((v) => new THREE.Vector3(...v)));
@@ -169,15 +274,17 @@ function write(c, text, x, y, size, color = ink, weight = 700, align = 'left') {
 
 /** Coin with a rupee sign struck into both faces. */
 function coinMaterials() {
-  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const c = document.createElement('canvas'); c.width = c.height = 512;
   const x = c.getContext('2d');
-  x.fillStyle = '#ffc557'; x.fillRect(0, 0, 256, 256);
-  x.lineWidth = 12; x.strokeStyle = '#a8651a'; x.beginPath(); x.arc(128, 128, 102, 0, 7); x.stroke();
-  x.lineWidth = 5; x.strokeStyle = '#fff0bd'; x.beginPath(); x.arc(128, 128, 112, 0, 7); x.stroke();
-  write(x, '₹', 128, 138, 150, '#8c4f12', 800, 'center');
-  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const face = new THREE.MeshStandardMaterial({ map, roughness: 0.35, metalness: 0.35 });
-  return [new THREE.MeshStandardMaterial({ color: 0xffb743, roughness: 0.38, metalness: 0.55 }), face, face];
+  x.fillStyle = '#ffc557'; x.fillRect(0, 0, 512, 512);
+  x.lineWidth = 16; x.strokeStyle = '#fff0bd'; x.beginPath(); x.arc(256, 256, 238, 0, 7); x.stroke();
+  x.fillStyle = '#f5b13d'; x.beginPath(); x.arc(256, 256, 200, 0, 7); x.fill();
+  x.lineWidth = 18; x.strokeStyle = '#a8651a'; x.beginPath(); x.arc(256, 256, 204, 0, 7); x.stroke();
+  write(x, '₹', 260, 284, 290, '#ffe3a0', 800, 'center'); // struck edge catching light
+  write(x, '₹', 255, 277, 290, '#7d430c', 800, 'center');
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;
+  const face = solid({ map, roughness: 0.4, metalness: 0.2, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.1 });
+  return [solid({ color: 0xffb743, roughness: 0.38, metalness: 0.5 }), face, face];
 }
 
 /* ---- where the request is along the rail, in world x of the straight run, for any p ---- */
@@ -196,19 +303,20 @@ export default {
     const group = new THREE.Group();
     const track = new THREE.Group();
     group.add(track);
-    const floor = stage(64, 0x141731, { grid: 1.6 });
+    const floor = ground(64, 0x25233c, 1.6);
     floor.position.x = 16;
     track.add(floor);
     const motes = dust(150, [52, 8, 13]);
     motes.position.x = 16;
     track.add(motes);
     const at = (i) => { const g = new THREE.Group(); g.position.x = X[i]; track.add(g); return g; };
-    const slate = clay(0x2a2f5c, 0.5), deep = clay(0x1b1f42, 0.6), paper = clay(0xeceefa, 0.5), steel = metal(0x9aa3d8, 0.3);
+    const slate = clay(0x2a2f5c, 0.5), deep = clay(0x1b1f42, 0.6), wallSkin = solid({ color: 0x2a2f5c, roughness: 0.5, metalness: 0.05 }, far), backing = solid({ color: 0x1b1f42, roughness: 0.6, metalness: 0.05 }, far), paper = clay(0xeceefa, 0.5), steel = metal(0x9aa3d8, 0.3);
 
     /* the wall: 50 test chats, each run 3 times */
-    const wall = many(roundedBox(1.36, 1.3, 0.24, 0.08, 2), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.2 }), 150, { shadow: false, colors: true });
+    const wall = many(roundedBox(1.36, 1.3, 0.24, 0.08, 1), solid({ roughness: 0.5, metalness: 0.2 }, far), 150, { shadow: false, colors: true });
     const rnd = random(5);
     const tiles = Array.from({ length: 150 }, (_, i) => ({ x: -8 + Math.floor(i / 5) * 1.55, y: 0.72 + (i % 5) * 1.5, a: rnd() * 6.28, k: 0.85 + rnd() * 0.3 }));
+    wall.renderOrder = 1; // drawn after everything in front of it
     track.add(wall);
 
     /* ---- rail ---- */
@@ -228,15 +336,13 @@ export default {
       rails.push(place(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 150, 0.055, 8)));
     }
     track.add(fuse(rails, steel));
-    const ties = many(roundedBox(0.16, 0.1, 0.9, 0.03, 1), slate, 64, { shadow: false });
-    const posts = many(roundedBox(0.12, RAIL, 0.3, 0.03, 1), deep, 64, { shadow: false });
+    const ties = many(THREE.mergeGeometries([place(roundedBox(0.16, 0.1, 0.9, 0.03, 1), 0, -0.09, 0), place(roundedBox(0.12, RAIL, 0.3, 0.03, 1), 0, -RAIL / 2 - 0.08, 0)]), slate, 64, { shadow: false });
     for (let i = 0; i < 64; i++) {
       const u = (i + 0.5) / 64; path.getPointAt(u, q); path.getTangentAt(u, tan);
-      const ry = Math.atan2(-tan.z, tan.x);
-      ties.put(i, { x: q.x, y: RAIL - 0.09, z: q.z, ry }); posts.put(i, { x: q.x, y: RAIL / 2 - 0.08, z: q.z, ry });
+      ties.put(i, { x: q.x, y: RAIL, z: q.z, ry: Math.atan2(-tan.z, tan.x) });
     }
-    ties.done(); posts.done();
-    track.add(ties, posts);
+    ties.done();
+    track.add(ties);
     const current = wire(Array.from({ length: 60 }, (_, i) => path.getPointAt(i / 59, V()).add(V(0, -0.02, 0))), { radius: 0.032, dashes: 26, segments: 220, power: 1.1 });
     current.renderOrder = 1;
     track.add(current);
@@ -250,7 +356,7 @@ export default {
     const pips = many(roundedBox(0.26, 0.07, 0.05, 0.025, 2), new THREE.MeshBasicMaterial(), 3, { shadow: false, colors: true });
     sled.add(pips);
     const bubble = new THREE.Group();
-    const skin = gloss(0xf4f5ff, 0.2).clone();
+    const skin = solid({ color: 0xf4f5ff, roughness: 0.2, envMapIntensity: 1.4 });
     skin.emissive = new THREE.Color(P.violet); skin.emissiveIntensity = 0;
     bubble.add(mesh(extrude(bubbleShape(5, 2.6, 0.72), 0.42, 0.2, 6, 18, -0.12), skin));
     const words = panel(4.4, 2.2, (c, W, H) => {
@@ -283,7 +389,7 @@ export default {
     ripple.rotation.x = -Math.PI / 2;
     ripple.renderOrder = 1;
     track.add(ripple);
-    const chatter = many(extrude(bubbleShape(2.3, 1.25, 0.4), 0.16, 0.1, 3, 8), new THREE.MeshPhysicalMaterial({ roughness: 0.25, clearcoat: 1 }), 5, { colors: true });
+    const chatter = many(extrude(bubbleShape(2.3, 1.25, 0.4), 0.16, 0.1, 3, 8), solid({ roughness: 0.25, envMapIntensity: 1.3 }), 5, { colors: true });
     const bars = many(roundedBox(1, 0.13, 0.04, 0.02, 1), clay(0xd6dafa, 0.6), 10, { shadow: false });
     s1.add(chatter, bars);
     const others = [[-3.7, 4.95, -2.7, 0.8, 0x4a3fd0], [3.35, 5.15, -3, 0.95, 0x2b87a8], [3.9, 2.5, -1.9, 0.72, 0x5a4be0], [-3.75, 2.2, -2.2, 0.66, 0x2a6f9c], [0.4, 6.0, -4.4, 0.8, 0x3b3a92]];
@@ -294,10 +400,10 @@ export default {
     const shelf = [slab(cw * 5 + 0.3, 0.14, 1.5, 0.05, 0, 0.12, SZ)];
     for (let r = 1; r <= 3; r++) shelf.push(slab(cw * 5 + 0.3, 0.12, 1.5, 0.05, 0, 0.12 + r * ch, SZ));
     for (let c = 0; c <= 5; c++) shelf.push(slab(0.12, ch * 3 + 0.12, 1.5, 0.05, (c - 2.5) * cw, 0.12 + ch * 1.5, SZ));
-    s2.add(fuse(shelf, slate));
-    s2.add(box(cw * 5 + 0.3, ch * 3, 0.12, deep, { at: [0, 0.12 + ch * 1.5, SZ - 0.72] }));
-    const stock = many(roundedBox(1.18, 0.86, 1.05, 0.05, 2), new THREE.MeshStandardMaterial({ roughness: 0.7 }), 14, { colors: true });
-    const tape = many(roundedBox(0.2, 0.875, 1.065, 0.02, 1), new THREE.MeshStandardMaterial({ roughness: 0.4 }), 14, { shadow: false, colors: true });
+    s2.add(fuse(shelf, wallSkin));
+    s2.add(box(cw * 5 + 0.3, ch * 3, 0.12, backing, { at: [0, 0.12 + ch * 1.5, SZ - 0.72] }));
+    const stock = many(roundedBox(1.18, 0.86, 1.05, 0.05, 2), solid({ roughness: 0.7 }, far), 14, { colors: true });
+    const tape = many(roundedBox(0.2, 0.875, 1.065, 0.02, 1), solid({ roughness: 0.4 }, far), 14, { shadow: false, colors: true });
     const cells = [];
     for (let i = 0; i < 15; i++) if (i !== 7 - 5) cells.push({ x: ((i % 5) - 2) * cw, y: 0.2 + Math.floor(i / 5) * ch + 0.43, i, j: (i * 7) % 15, w: 0.85 + ((i * 37) % 10) / 45 });
     s2.add(stock, tape);
@@ -332,14 +438,21 @@ export default {
     }, { px: 240, at: [0, -1.2, 0.056] }));
     s2.add(bill);
     const coupon = new THREE.Group();
-    const ticket = roundRect(new THREE.Shape(), 2.2, 0.72, 0.1);
-    coupon.add(mesh(extrude(ticket, 0.05, 0.03, 2, 6), gloss(0x6f5cff, 0.3)));
-    coupon.add(label('Coupon −₹100', { h: 0.42, color: '#e3e4f6', weight: 720, px: 220, at: [0, 0, 0.062] }));
+    coupon.add(mesh(extrude(ticketShape(2.74, 0.84), 0.05, 0.02, 2, 8), gloss(0x6a56ff, 0.4)));
+    // Printed face: a hairline inside the edge, a dotted tear line, and room around the words.
+    coupon.add(panel(2.5, 0.76, (c, W, H) => {
+      c.strokeStyle = 'rgba(255,255,255,.5)'; c.lineWidth = H * 0.028; c.lineCap = 'round';
+      c.setLineDash([H * 0.004, H * 0.105]); c.lineWidth = H * 0.05;
+      for (const x of [0.045, 0.955]) { c.beginPath(); c.moveTo(W * x, H * 0.09); c.lineTo(W * x, H * 0.94); c.stroke(); }
+      c.setLineDash([]);
+      write(c, 'Coupon', W * 0.09, H * 0.53, H * 0.37, '#ffffff', 700);
+      write(c, '−₹100', W * 0.915, H * 0.53, H * 0.41, '#ffffff', 780, 'right');
+    }, { px: 330, at: [0, 0, 0.049] }));
     bill.add(coupon);
 
     /* ---- 3: the rule machine: plain gears, plain stamps ---- */
     const s3 = at(2);
-    s3.add(box(8.3, 5.7, 0.4, deep, { at: [0, 3.05, -1.75], r: 0.2 }));
+    s3.add(box(8.3, 5.7, 0.4, backing, { at: [0, 3.05, -1.75], r: 0.2 }));
     s3.add(fuse([
       slab(8.7, 0.34, 1.3, 0.12, 0, 5.95, -1.4), slab(0.42, 5.9, 0.9, 0.12, -4.15, 2.95, -1.4), slab(0.42, 5.9, 0.9, 0.12, 4.15, 2.95, -1.4),
       slab(8.7, 0.3, 1.3, 0.1, 0, 0.15, -1.5), slab(7.9, 0.26, 0.5, 0.08, 0, 2.72, -1.2),
@@ -349,11 +462,11 @@ export default {
     bolts.done();
     s3.add(bolts);
     const cog = extrude(gearShape(16, 1.06, 1.31, 6), 0.24, 0.045, 2, 10);
-    const gears = many(cog, new THREE.MeshPhysicalMaterial({ roughness: 0.28, metalness: 0.45, clearcoat: 0.8, clearcoatRoughness: 0.2 }), 3, { colors: true });
+    const gears = many(cog, solid({ roughness: 0.26, metalness: 0.45, envMapIntensity: 1.3 }), 3, { colors: true });
     [0x7468f0, 0x4a8fd6, 0x7468f0].forEach((c, i) => gears.setColorAt(i, new THREE.Color(c)));
     s3.add(gears);
     const housing = [];
-    const hubs = many(place(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 40), 0, 0, 0, Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.3, clearcoat: 1 }), 3, { colors: true });
+    const hubs = many(place(new THREE.CylinderGeometry(0.62, 0.62, 0.3, 40), 0, 0, 0, Math.PI / 2), solid({ roughness: 0.32, envMapIntensity: 1.2 }), 3, { colors: true });
     const ticks = many(extrude(tickShape(), 0.08, 0.03, 2, 4), gloss(0xffffff, 0.3), 3);
     const plates = many(roundedBox(2.28, 0.66, 0.16, 0.08), paper, 3);
     const strips = many(roundedBox(1, 0.07, 1, 0.03), new THREE.MeshBasicMaterial(), 6, { shadow: false, colors: true });
@@ -362,7 +475,7 @@ export default {
     const checks = ['Their order', 'Within 7 days', 'Not final sale'].map((text, i) => {
       const x = CHECK_X[i] - X[2];
       housing.push(slab(0.62, 0.86, 1.5, 0.1, x, 2.78, -0.35), slab(1.0, 0.2, 0.3, 0.06, x, 2.74, 0.38));
-      const words = label(text, { h: 0.44, color: ink, weight: 720, px: 230, at: [x, 2.74, 0.61] });
+      const words = label(text, { h: 0.385, color: ink, weight: 740, px: 300, at: [x, 2.74, 0.61] });
       s3.add(words);
       return { x, words };
     });
@@ -380,11 +493,11 @@ export default {
     for (let i = 0; i < 10; i++) ribs.put(i, { x: (i < 5 ? -1 : 1) * (3.6 + (i % 5) * 0.8), y: 2.75, z: GZ + 0.47 });
     ribs.done();
     s4.add(ribs);
-    const lintel = box(7.9, 1.04, 0.5, deep, { at: [0, 5.24, GZ + 0.72], r: 0.12 });
+    const lintel = box(8.1, 1.04, 0.5, deep, { at: [0, 5.24, GZ + 0.72], r: 0.12 });
     s4.add(lintel);
-    const rule = label('A person approves every payout', { h: 0.67, color: '#d9dcf2', weight: 700, px: 130, at: [0, 5.24, GZ + 0.985] });
+    const rule = label('A person approves every payout', { h: 0.62, color: '#e6e8fa', weight: 720, px: 180, at: [0, 5.24, GZ + 0.985] });
     s4.add(rule);
-    const coral = gloss(0xff6f49, 0.52).clone();
+    const coral = solid({ color: 0xff6f49, roughness: 0.45, metalness: 0.1 });
     coral.emissive = new THREE.Color(P.coral); coral.emissiveIntensity = 0.06;
     const doors = [-1, 1].map((s) => {
       const d = new THREE.Group();
@@ -419,13 +532,14 @@ export default {
     blaze.position.set(0, 2.6, GZ + 1.6);
     s4.add(blaze);
 
-    // ₹899, given thickness by stacking the same print
-    const sum = label('₹899', { h: 2.5, color: '#ffffff', weight: 800, px: 190 });
-    const SUM = 9;
-    const amount = many(sum.geometry, sum.material, SUM, { shadow: false, colors: true });
-    for (let i = 0; i < SUM; i++) amount.put(i, { z: i * 0.032, x: (i - SUM) * 0.006, y: (i - SUM) * 0.006, color: i === SUM - 1 ? 0xfff6e2 : 0xb8671f });
-    amount.done();
-    amount.renderOrder = 3;
+    // ₹899: a bright face floating just off its own drawn thickness, so two layers do the work of many
+    const amount = new THREE.Group();
+    const figure = (paint) => panel(5.2, 2.5, paint, { px: 200 });
+    const thick = figure((c, W, H) => { for (let i = 22; i > 0; i--) write(c, '₹899', W / 2 - i * 1.15, H * 0.53 + i * 1.3, H * 0.72, i > 20 ? '#7a3c12' : '#b8641d', 800, 'center'); });
+    const front = figure((c, W, H) => write(c, '₹899', W / 2, H * 0.53, H * 0.72, '#fff7e6', 800, 'center'));
+    front.position.z = 0.05;
+    thick.renderOrder = 3; front.renderOrder = 4;
+    amount.add(thick, front);
     s4.add(amount);
 
     // the button
@@ -442,7 +556,7 @@ export default {
     frame.holes.push(roundRect(new THREE.Path(), 3.62, 1.46, 0.31));
     pad.add(mesh(place(new THREE.ShapeGeometry(frame, 10), 0, 0, 0, -Math.PI / 2), edge, { at: [0, 0.262, 0], shadow: false }));
     const button = new THREE.Group();
-    const capSkin = gloss(0xff6a43, 0.24).clone();
+    const capSkin = lacquer(0xff6a43, 0.24);
     capSkin.emissive = new THREE.Color(P.coral); capSkin.emissiveIntensity = 0.1;
     const cap = mesh(new THREE.RoundedBoxGeometry(3.42, 0.72, 1.28, 6, 0.26), capSkin, { name: 'approve' });
     const word = label('Approve', { h: 0.98, color: '#2a0f0a', weight: 780, px: 230, at: [0, 0.365, 0.01] });
@@ -464,7 +578,7 @@ export default {
     const cr = random(11);
     for (let level = 0; rests.length < 31; level++) for (const [x, z, n] of spots) if (level < n) rests.push({ x: x + (cr() - 0.5) * 0.09, z: z + (cr() - 0.5) * 0.09, y: TH / 2 + level * TH, level, ry: Math.PI / 2 + (cr() - 0.5) * 0.9 });
     rests.push({ x: -3.75, z: 3.55, y: TH / 2, level: 0, ry: 1.9 }, { x: 3.05, z: 3.5, y: TH / 2, level: 0, ry: 1.3 }, { x: -4.95, z: 2.45, y: TH / 2, level: 0, ry: 1.7 });
-    rests.forEach((c, i) => { c.t0 = 0.908 + (i / N) * 0.052; c.up = 2.4 + cr() * 1.6; c.spin = 2 + Math.floor(cr() * 3); c.from = (cr() - 0.5) * 1.6; });
+    rests.forEach((c, i) => { c.t0 = 0.908 + (i / N) * 0.052; c.up = 1.3 + cr() * 1.1; c.spin = 2 + Math.floor(cr() * 3); c.from = Math.sign(c.x) * (0.5 + cr() * 1.2); });
 
     /* ---- motion ---- */
     const slateTint = new THREE.Color(0x1c2045), lit = new THREE.Color(0x5b58c4), col = new THREE.Color(), grey = new THREE.Color(0x3a4076), green = new THREE.Color(P.green), white = new THREE.Color(0xf4f5ff), violet = new THREE.Color(0x8d7dff);
@@ -478,7 +592,7 @@ export default {
       if (p > RACE[0]) {
         const k = seg(p, RACE[0], RACE[1]);
         const wind = Math.sin(clamp(k / 0.16) * Math.PI) * -0.25; // pull back before the dash
-        const through = seg(p, 0.9, 0.93); // approved: the request goes in, the money comes out
+        const through = seg(p, 0.892, 0.914); // approved: the request goes in, the money comes out
         return lerp(CHECK_X[2] + 5, stop, k < 0.16 ? 0 : inOut((k - 0.16) / 0.84)) + wind + through * through * 5;
       }
       return x + 5;
@@ -537,7 +651,7 @@ export default {
         skin.emissiveIntensity = morph * (0.55 + 0.1 * Math.sin(t * 2.2) * hush);
         lamp.position.set(q.x, bubble.position.y + 0.4, q.z + 1.3);
         lamp.intensity = morph * lerp(5, 2, seg(p, 0.74, 0.77)) * (1 - seg(p, 0.9, 0.925));
-        sled.visible = bubble.visible = p < 0.93;
+        sled.visible = bubble.visible = p < 0.914;
         setGlow(under, 0.35 + morph * 0.9);
         for (let i = 0; i < 3; i++) { const on = smooth(seg(p, CHECK_P[i], CHECK_P[i] + 0.012)); pips.put(i, { x: (i - 1) * 0.36, y: 0.14, z: 0.44, color: col.copy(grey).lerp(green, on), power: 1 + on * 0.4 }); }
         pips.done();
@@ -549,15 +663,20 @@ export default {
 
         /* wall */
         const dim = 1 - pulse(p, 0.765, 0.81, 0.885, 0.92) * 0.45;
+        let shown = 0;
         for (let i = 0; i < 150; i++) {
+          if (Math.abs(tiles[i].x - fx) > 16.5) continue;
           const w = tiles[i], near = Math.exp(-((w.x - q.x) ** 2) * 0.09);
           const sway = Math.sin(t * 0.7 + w.a) * 0.09 * hush;
-          wall.put(i, { x: w.x, y: w.y, z: -7.4 + sway + near * 0.45, ry: sway * 0.5, color: col.copy(slateTint).lerp(lit, near * 0.26), power: w.k * dim });
+          wall.put(shown++, { x: w.x, y: w.y, z: -7.4 + sway + near * 0.45, ry: sway * 0.5, color: col.copy(slateTint).lerp(lit, near * 0.26), power: w.k * dim });
         }
+        wall.count = shown;
         wall.done();
 
         /* 1 */
-        s1.visible = p < 0.36;
+        // Each station rolls clear of the frame before it is switched off, so nothing blinks out and nothing unseen is paid for.
+        s1.visible = p < 0.33;
+        s1.position.x = X[0] - inOut(seg(p, 0.235, 0.325)) * 15;
         if (s1.visible) {
           hoop.position.y = ringY + outBack(seg(p, 0.17, 0.2), 1.6) * 0.92 - Math.sin(seg(p, 0.155, 0.172) * Math.PI) * 0.14;
           setGlow(halo, 0.55 + pulse(p, 0.12, 0.145, 0.16, 0.2) * 1.3 + 0.1 * Math.sin(t * 2) * live);
@@ -575,7 +694,8 @@ export default {
         }
 
         /* 2 */
-        s2.visible = p > 0.17 && p < 0.62;
+        s2.visible = p > 0.17 && p < 0.555;
+        s2.position.x = X[1] + (1 - inOut(seg(p, 0.19, 0.29))) * 4 - inOut(seg(p, 0.455, 0.55)) * 9;
         if (s2.visible) {
           const sweep = seg(p, 0.255, 0.31) * 19 - 2;
           cells.forEach((c, i) => {
@@ -607,13 +727,14 @@ export default {
           bill.position.set(lerp(9, 2.75, slip), 4.5, -0.75);
           bill.rotation.set(0, -0.14, (1 - slip) * 0.5 + Math.sin(seg(p, 0.385, 0.45) * Math.PI * 3) * (1 - seg(p, 0.385, 0.45)) * 0.05 + Math.sin(t * 1.1) * 0.012 * live - pulse(p, 0.407, 0.411, 0.412, 0.425) * 0.05);
           coupon.visible = hit > 0;
-          coupon.position.set(0.32, -2.3, lerp(2, 0.12, hit * hit));
+          coupon.position.set(0.24, -2.26, lerp(2, 0.12, hit * hit));
           coupon.rotation.z = lerp(0.32, -0.06, hit * hit);
           coupon.scale.setScalar(lerp(1.35, 1, hit));
         }
 
         /* 3 */
-        s3.visible = p > 0.4 && p < 0.82;
+        s3.visible = p > 0.43 && p < 0.785;
+        s3.position.x = X[2] + (1 - inOut(seg(p, 0.44, 0.535))) * 4 - inOut(seg(p, 0.695, 0.78)) * 6;
         if (s3.visible) {
           let turn = 0; // gears move only when a rule is being checked
           for (const c of CHECK_P) turn += outBack(seg(p, c - 0.028, c - 0.002), 1.8) * (Math.PI / 4);
@@ -640,7 +761,8 @@ export default {
         }
 
         /* 4 */
-        s4.visible = p > 0.64;
+        s4.visible = p > 0.665;
+        s4.position.x = X[3] + (1 - inOut(seg(p, 0.67, 0.74))) * 4;
         if (s4.visible) {
           const pushed = Math.max(pulse(p, PRESS - 0.014, PRESS, PRESS + 0.012, PRESS + 0.035), Math.min(1, kick * 1.15));
           const wait = live && p < PRESS ? 0.5 + 0.5 * Math.sin(t * 1.9) : 0.5;
@@ -675,9 +797,11 @@ export default {
             for (let i = 0; i < N; i++) {
               const c = rests[i], k = seg(p, c.t0, c.t0 + 0.028), b = seg(p, c.t0 + 0.028, c.t0 + 0.04);
               const hop = Math.sin(b * Math.PI) * 0.2 + Math.abs(Math.sin(kick * Math.PI)) * (0.12 + c.level * 0.09);
-              const y = lerp(1.6, c.y, k) + Math.sin(k * Math.PI) * c.up * (1 - k * 0.35) + hop;
+              // Out low under the sum, wide to the side, and only then up and over: the figure stays readable throughout.
+              const wide = 1 - (1 - k) ** 2.2, over = Math.sin(smooth(seg(k, 0.22, 1)) * Math.PI);
+              const y = lerp(0.5, c.y, k) + over * c.up + hop;
               coins.put(i, {
-                x: lerp(c.from, c.x, k), y, z: lerp(GZ - 1, c.z, k),
+                x: lerp(c.from, c.x, wide), y, z: lerp(GZ - 0.6, c.z, k),
                 rx: (1 - k) * Math.PI * 2 * c.spin + Math.sin(b * Math.PI) * 0.22, ry: c.ry, rz: Math.sin(kick * Math.PI) * 0.12 * (i % 2 ? 1 : -1),
                 s: k > 0 ? 1 : 0,
               });

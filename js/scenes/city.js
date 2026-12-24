@@ -1,54 +1,292 @@
-// The opening: my name standing in front of my real GitHub year. One bar per day, height = contributions that day.
-import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, outExpo, damp, gloss, clay, many, roundedBox, label, stage, dust, random } from '../kit.js';
+// The opening: my real GitHub year as a city at night, one tower per day, one lit window per contribution.
+// The same contributions, as loose cubes, fly in from the dark and are forged into my name.
+import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, damp, many, label, random, VIEW } from '../kit.js';
 
 const load = (f) => fetch(new URL(`../../assets/${f}`, import.meta.url)).then((r) => r.json());
 const [glyphs, year] = await Promise.all([load('glyphs.json'), load('year.json')]);
 
 const GAP = 0.36;
+const WIDE = 0.29;
+const STEP = 3.6 / Math.max(...year.days); // height of one contribution
 const WEEKS = Math.ceil(year.days.length / 7);
 const HIGH = Math.max(...year.days);
 const dayAt = (i) => new Date(Date.parse(year.from) + i * 864e5);
+const DEEP = 1.5; // the name stands this far in front of the year
+const FORGE = [1.2, 0.72]; // when the light starts to run through the cubes, and how long it takes
 
-function letter(ch) {
-  const path = new THREE.ShapePath();
+/* ---- shapes ---- */
+
+function outline(ch, path) {
   for (const [op, ...v] of glyphs[ch].d) {
     if (op === 'M') path.moveTo(...v);
     else if (op === 'L') path.lineTo(...v);
     else if (op === 'Q') path.quadraticCurveTo(...v);
     else if (op === 'C') path.bezierCurveTo(...v);
+    else if (path.closePath) path.closePath();
     else path.currentPath?.closePath();
   }
-  const g = new THREE.ExtrudeGeometry(path.toShapes(), { depth: 0.2, curveSegments: 7, bevelEnabled: true, bevelThickness: 0.022, bevelSize: 0.014, bevelSegments: 3 });
-  g.translate(-glyphs[ch].w / 2, 0, -0.1);
+  return path;
+}
+
+/** Extruded letter. Faces stay dead flat, bevels and curves are shaded round, so light glides along the edges. */
+function letter(ch) {
+  const raw = new THREE.ExtrudeGeometry(outline(ch, new THREE.ShapePath()).toShapes(), { depth: 0.19, curveSegments: 9, bevelEnabled: true, bevelThickness: 0.028, bevelSize: 0.022, bevelOffset: -0.009, bevelSegments: 3 });
+  raw.translate(-glyphs[ch].w / 2, 0, -0.095);
+  const at = raw.attributes.position, tris = at.count / 3;
+  const spots = new Map(), key = (i) => `${Math.round(at.getX(i) * 2e4)},${Math.round(at.getY(i) * 2e4)},${Math.round(at.getZ(i) * 2e4)}`;
+  const faces = [], a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  for (let t = 0; t < tris; t++) {
+    a.fromBufferAttribute(at, t * 3); b.fromBufferAttribute(at, t * 3 + 1).sub(a); c.fromBufferAttribute(at, t * 3 + 2).sub(a);
+    const n = b.cross(c).clone(), area = n.length();
+    if (area < 1e-10) { faces.push(null); continue; }
+    const f = { n: n.divideScalar(area), area, flat: Math.abs(n.z) > 0.999 };
+    faces.push(f);
+    for (let k = 0; k < 3; k++) { const q = key(t * 3 + k); if (!spots.has(q)) spots.set(q, []); spots.get(q).push(f); }
+  }
+  const pos = [], nor = [], index = [], known = new Map(), sum = new THREE.Vector3();
+  faces.forEach((f, t) => {
+    if (!f) return;
+    for (let k = 0; k < 3; k++) {
+      const i = t * 3 + k, q = key(i);
+      sum.copy(f.n);
+      if (!f.flat) {
+        const near = spots.get(q).filter((g) => g.n.dot(f.n) > 0.78);
+        const cap = near.find((g) => g.flat);
+        if (cap) sum.copy(cap.n);
+        else { sum.set(0, 0, 0); near.forEach((g) => sum.addScaledVector(g.n, g.area)); sum.normalize(); }
+      }
+      const id = `${q}|${Math.round(sum.x * 200)},${Math.round(sum.y * 200)},${Math.round(sum.z * 200)}`;
+      if (!known.has(id)) { known.set(id, pos.length / 3); pos.push(at.getX(i), at.getY(i), at.getZ(i)); nor.push(sum.x, sum.y, sum.z); }
+      index.push(known.get(id));
+    }
+  });
+  raw.dispose();
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setIndex(index);
   return g;
 }
+
+/** A tower one unit high with cut corners and no underside: 28 triangles. The shader keeps the cut the same size at any height. */
+function tower(w, cut) {
+  const r = w / 2, s = r - cut, pos = [], nor = [];
+  const oct = (y, o) => [[o, s], [s, o], [-s, o], [-o, s], [-o, -s], [-s, -o], [s, -o], [o, -s]].map(([x, z]) => [x, y, z]);
+  const low = oct(0, r), mid = oct(1 - cut, r), top = oct(1, r - cut).map(([x, y, z]) => [clamp(x, -s, s), y, clamp(z, -s, s)]);
+  const face = (p, q, u, v) => {
+    const n = new THREE.Vector3().subVectors(q, p).cross(new THREE.Vector3().subVectors(u, p)).normalize();
+    const list = v ? [p, q, u, p, u, v] : [p, q, u];
+    if (n.x * (p.x + u.x) + n.z * (p.z + u.z) + n.y < 0) { n.negate(); list.reverse(); }
+    for (const o of list) { pos.push(o.x, o.y, o.z); nor.push(n.x, n.y, n.z); }
+  };
+  const V = (l) => l.map((o) => new THREE.Vector3(...o));
+  const L = V(low), M = V(mid), T = V(top);
+  for (let i = 0; i < 8; i++) {
+    const j = (i + 1) % 8;
+    face(L[j], L[i], M[i], M[j]);
+    if (T[i].distanceTo(T[j]) < 1e-5) face(M[j], M[i], T[i]);
+    else face(M[j], M[i], T[i], T[j]);
+  }
+  const C = [[s, s], [-s, s], [-s, -s], [s, -s]].map(([x, z]) => new THREE.Vector3(x, 1, z));
+  face(C[3], C[2], C[1], C[0]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+}
+
+/** Where the cubes sit inside each letter, chosen so there are exactly as many as contributions. */
+function cells(chars, total) {
+  const px = 90, ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  ctx.canvas.width = px * 1.1; ctx.canvas.height = px * 1.2;
+  const maps = {};
+  for (const ch of new Set(chars)) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, 999, 999);
+    ctx.setTransform(px, 0, 0, -px, px * 0.1, px);
+    ctx.beginPath();
+    outline(ch, ctx);
+    ctx.fill();
+    maps[ch] = ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height);
+  }
+  const at = (step) => chars.flatMap((ch, k) => {
+    const w = glyphs[ch].w, m = maps[ch], out = [], cols = Math.ceil(w / step), rows = Math.ceil(0.95 / step);
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+      const x = w / 2 + (q - (cols - 1) / 2) * step, y = (r + 0.5) * step;
+      let sum = 0;
+      for (let j = 0; j < 25; j++) {
+        const u = Math.round((x + ((j % 5) - 2) * step * 0.2 + 0.1) * px), v = Math.round((1 - y - (Math.floor(j / 5) - 2) * step * 0.2) * px);
+        if (u >= 0 && v >= 0 && u < m.width && v < m.height) sum += m.data[(v * m.width + u) * 4 + 3];
+      }
+      if (sum > 0) out.push({ k, x: x - w / 2, y, full: sum / 6375 });
+    }
+    return out;
+  });
+  let lo = 0.04, hi = 0.2;
+  for (let i = 0; i < 14; i++) { const mid = (lo + hi) / 2; if (at(mid).filter((c) => c.full > 0.5).length > total) lo = mid; else hi = mid; }
+  return { step: hi, list: at(hi).sort((a, b) => b.full - a.full).slice(0, total) };
+}
+
+/* ---- shaders ---- */
+
+// One lit window per contribution, two to a floor. b = place on the tower in world units, n = which way the wall faces.
+const WINDOWS = `
+float windows(vec3 b, vec3 n, float count){
+  if (count < .5 || abs(n.y) > .3 || max(abs(n.x), abs(n.z)) < .9) return 0.;
+  vec2 q = vec2(abs(n.x) > .5 ? b.z * -sign(n.x) : b.x * sign(n.z), b.y - .07);
+  vec2 pitch = vec2(.114, ${(STEP * 2).toFixed(5)}), id = vec2(step(0., q.x), floor(q.y / pitch.y));
+  if (id.y < 0. || id.y * 2. + id.x > count - .5) return 0.;
+  vec2 d = abs(vec2(abs(q.x) - .057, (fract(q.y / pitch.y) - .5) * pitch.y)) - vec2(.034, .068), w = fwidth(b.xy) + fwidth(b.zy) + 1e-4;
+  vec2 k = clamp(.5 - d / w, 0., 1.);
+  return k.x * k.y;
+}`;
+const TOWER_HEAD = 'attribute float count; varying vec3 vB, vN0; varying vec4 vDay;';
+// Keeps the bevel its true size however tall the tower is, and hands the picture part what it needs.
+const TOWER_PLACE = `float tall = length(instanceMatrix[1].xyz);
+  transformed.y = position.y > .5 ? 1. - (1. - position.y) / tall : position.y;
+  vB = vec3(position.x, transformed.y * tall, position.z); vN0 = normal; vDay = vec4(count, tall, instanceMatrix[3].x, instanceMatrix[3].z);`;
+
+const SKY = `precision highp float; varying vec2 u; uniform float t, power;
+float veil(vec2 p, float h, float s){ float d = p.y - h; return d < 0. ? exp(d * 34.) : exp(-d * s); }
+void main(){
+  vec2 p = u; float x = p.x * 6.283;
+  float low = exp(-p.y * 9.), side = smoothstep(.2, .85, p.x);
+  vec3 c = mix(vec3(.10,.075,.42), vec3(.02,.24,.36), side) * low * .42;
+  float h1 = .20 + .045 * sin(x * 1.3 + t * .06) + .02 * sin(x * 3.1 - t * .09);
+  float h2 = .27 + .05 * sin(x * .9 - t * .05 + 2.) + .018 * sin(x * 4.3 + t * .07);
+  float ray1 = .62 + .24 * sin(x * 9. + sin(x * 2.3 + t * .11) * 2.6 + t * .10) + .14 * sin(x * 23. - t * .13);
+  float ray2 = .62 + .24 * sin(x * 7. + sin(x * 3.1 - t * .08) * 3.1 - t * .09) + .14 * sin(x * 19. + t * .12);
+  c += vec3(.03,.30,.34) * veil(p, h1, 9.) * ray1 * smoothstep(.30, .62, p.x) * .30;
+  c += vec3(.20,.10,.52) * veil(p, h2, 7.) * ray2 * (1. - .6 * side) * .26;
+  float rim = smoothstep(0., .16, p.x) * smoothstep(1., .84, p.x) * smoothstep(1., .55, p.y);
+  gl_FragColor = vec4(c * rim * power, 1.);
+}`;
+
+const FLOOR = `precision highp float; varying vec3 vP; uniform vec3 eye; uniform vec4 spot; uniform float front, heat, top, name, radius, grown;
+void main(){
+  vec3 v = normalize(eye - vP);
+  float r = length(vP.xz), far = smoothstep(radius * .40, radius * .96, r);
+  float grazing = pow(1. - clamp(v.y, 0., 1.), 3.);
+  vec3 c = vec3(.0042, .0055, .0155);
+  c += mix(vec3(.022,.016,.085), vec3(.004,.050,.075), smoothstep(-9., 9., vP.x)) * exp(-pow((vP.z + 3.) * .19, 2.)) * (.35 + .65 * grazing); // the sky, seen in the polish
+  float city = exp(-dot(vec2(vP.x - 8.6, vP.z * 1.2), vec2(vP.x - 8.6, vP.z * 1.2)) * .045);
+  c += vec3(.006,.085,.115) * city * grown * mix(1., .4, top);
+  float under = exp(-abs(vP.z - 1.75) * 1.5) * smoothstep(name + 1.2, name - .8, abs(vP.x));
+  c += vec3(.050,.052,.105) * under * min(name * .3, 1.) * smoothstep(-1., 1., front - vP.x);
+  c += vec3(.25,.55,.8) * heat * exp(-pow(vP.x - front, 2.) * .9 - pow(vP.z - 1.7, 2.) * .22);
+  c += vec3(.030,.034,.10) * spot.w * exp(-dot(vP.xz - spot.xz, vP.xz - spot.xz) * .55);
+  vec2 g = vP.xz / ${(GAP * 7).toFixed(3)}, w = fwidth(g) * 1.15; vec2 l = abs(fract(g - .5) - .5) / w;
+  float line = (1. - min(min(l.x, l.y), 1.)) * clamp(.10 / max(w.x, w.y), 0., 1.);
+  c += vec3(.030,.038,.095) * line * (1. - far);
+  float a = mix(mix(.90, .50, grazing), 1., top);
+  gl_FragColor = vec4(c, a * (1. - far));
+}`;
 
 export default {
   id: 'city',
   side: 'center',
-  mood: { bg: 0x080a1a, key: 0xdfe3ff, keyPower: 2.6, keyAt: [-5, 9, 9], rim: P.cyan, rimPower: 3, rimAt: [8, 5, -9], fill: 0.35, fogNear: 17, fogFar: 44, bloom: 0.5 },
+  mood: { bg: 0x05060f, key: 0xe6e8ff, keyPower: 3.7, keyAt: [-3, 9, 11], rim: P.cyan, rimPower: 3, rimAt: [8, 5, -9], fill: 0.3, fogNear: 19, fogFar: 46, bloom: 0.5 },
 
   create({ calm }) {
     const group = new THREE.Group();
-    group.add(stage(26, 0x0d1024, { grid: GAP * 7 }));
-    const motes = dust(200, [26, 9, 18]);
-    group.add(motes);
+    const under = new THREE.Group(); // everything here is the world upside down, seen through the polished floor
+    under.scale.y = -1;
+    group.add(under);
+    const U = {
+      front: { value: 99 }, sweep: { value: 99 }, clock: { value: 0 }, heat: { value: 0 }, wave: { value: 99 },
+      finger: { value: new THREE.Vector4() }, tap: { value: new THREE.Vector4() }, home: { value: group.position }, dim: { value: 1 },
+    };
+
+    /* sky and floor */
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(92, 25), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: U.clock, power: { value: 1 } },
+      vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY,
+    }));
+    sky.position.set(0, 11.2, -25);
+    sky.renderOrder = -5;
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(27, 48), new THREE.ShaderMaterial({
+      transparent: true,
+      uniforms: { eye: { value: new THREE.Vector3() }, spot: U.tap, front: U.front, heat: U.heat, top: { value: 0 }, name: { value: 7.4 }, radius: { value: 27 }, grown: { value: 1 } },
+      vertexShader: 'varying vec3 vP; void main(){ vP=vec3(position.x,0.,-position.y); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FLOOR,
+    }));
+    floor.rotation.x = -Math.PI / 2;
+    floor.renderOrder = -4;
+    floor.onBeforeRender = (r, s, cam) => { floor.material.uniforms.eye.value.setFromMatrixPosition(cam.matrixWorld).sub(group.position); };
+    // Stars stay put and only breathe: anything that drifts would leave faint trails in the built-up picture.
+    const sown = random(150), starAt = [], starSeed = [];
+    for (let i = 0; i < 170; i++) { starAt.push((sown() - 0.5) * 76, 3 + sown() * 17, -24 + sown() * 3); starSeed.push(sown()); }
+    const stars = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(starAt, 3)).setAttribute('seed', new THREE.Float32BufferAttribute(starSeed, 1)), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: U.clock, viewH: VIEW.h, power: sky.material.uniforms.power },
+      vertexShader: 'attribute float seed; uniform float t, viewH, power; varying float v; void main(){ v=(.25+.75*seed*seed)*(.75+.25*sin(t*.5+seed*90.))*power; gl_PointSize=(2.2+seed*3.)*viewH/810.; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying float v; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vec3(.62,.70,1.)*smoothstep(.5,.1,d)*v*.55,1.); }',
+    }));
+    stars.frustumCulled = false;
+    group.add(sky, floor, stars);
 
     /* the year */
     const days = year.days.map((n, i) => ({
       n, i, x: (Math.floor(i / 7) - (WEEKS - 1) / 2) * GAP, z: ((i % 7) - 3) * GAP, lift: 0,
-      h: n ? 0.16 + (n / HIGH) * 3.6 : 0.05,
-      wait: 0.1 + (i / year.days.length) * 1.5,
+      h: n ? 0.16 + n * STEP : 0.05,
     }));
-    const tiles = many(roundedBox(0.29, 1, 0.29, 0.04, 2), new THREE.MeshStandardMaterial({ roughness: 0.34, metalness: 0.3 }), days.length, { colors: true });
-    const caps = many(roundedBox(0.29, 0.05, 0.29, 0.02, 2), new THREE.MeshBasicMaterial(), days.length, { shadow: false, colors: true });
-    const lo = new THREE.Color(P.indigo), hi = new THREE.Color(P.cyan), c = new THREE.Color();
-    days.forEach((d) => {
-      c.copy(lo).lerp(hi, Math.sqrt(d.n / HIGH));
-      tiles.setColorAt(d.i, d.n ? c.clone().multiplyScalar(0.62) : new THREE.Color(0x1b1f3d));
-      caps.setColorAt(d.i, d.n ? c.multiplyScalar(1.15 + (d.n / HIGH) * 0.7) : new THREE.Color(0x232849));
-    });
-    group.add(tiles, caps);
+    const busy = days.filter((d) => d.n), quiet = days.filter((d) => !d.n);
+    const best = busy.reduce((a, b) => (b.n > a.n ? b : a));
+    const lo = new THREE.Color(P.indigo), hi = new THREE.Color(P.cyan), gold = new THREE.Color(P.amber), c = new THREE.Color();
+
+    const shape = tower(WIDE, 0.028);
+    shape.setAttribute('count', new THREE.InstancedBufferAttribute(new Float32Array(busy.map((d) => d.n)), 1));
+    const body = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.35 });
+    body.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { clock: U.clock, tap: U.tap });
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TOWER_HEAD}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; objectNormal.y *= length(instanceMatrix[1].xyz);')
+        .replace('#include <begin_vertex>', `vec3 transformed = position; ${TOWER_PLACE}`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB, vN0; varying vec4 vDay; uniform float clock; uniform vec4 tap; ${WINDOWS}`)
+        .replace('#include <emissivemap_fragment>', `
+          vec3 tone = vColor.rgb; float big = clamp(vDay.x / ${HIGH.toFixed(1)}, 0., 1.);
+          float lamp = windows(vB, vN0, vDay.x) * (.86 + .14 * sin(clock * .5 + floor(vB.y / ${(STEP * 2).toFixed(4)}) * 2.4 + vDay.z * 3.));
+          float roof = smoothstep(vDay.y - .032, vDay.y - .022, vB.y) * smoothstep(.06, .3, vDay.y);
+          float touch = tap.w * exp(-dot(vDay.zw - tap.xz, vDay.zw - tap.xz) * 1.1);
+          diffuseColor.rgb = tone * .30;
+          totalEmissiveRadiance += mix(tone, vec3(.85,.95,1.), .30) * lamp * (.80 + .35 * big + touch * .5);
+          totalEmissiveRadiance += tone * (roof * (1.0 + .75 * big) + .05 + .10 * vB.y / vDay.y + touch * .22);`);
+    };
+    const towers = many(shape, body, busy.length, { colors: true });
+    busy.forEach((d, j) => towers.setColorAt(j, d === best ? c.copy(gold) : c.copy(lo).lerp(hi, Math.sqrt(d.n / HIGH))));
+
+    const stone = new THREE.MeshStandardMaterial({ color: 0x252b58, roughness: 0.42, metalness: 0.3 });
+    stone.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { wave: U.wave, tap: U.tap });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDay = instanceMatrix[3].xz;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDay; uniform float wave; uniform vec4 tap;')
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vec3(.10,.22,.60) * (exp(-pow(vDay.x - wave, 2.) * .8) * .9 + tap.w * .55 * exp(-dot(vDay - tap.xz, vDay - tap.xz) * 1.1));`);
+    };
+    const slab = tower(WIDE, 0.028);
+    const pads = many(slab, stone, quiet.length);
+    pads.castShadow = false;
+    pads.boundingSphere = towers.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 1.5, 0), 11.5);
+    group.add(towers, pads);
+
+    // Their mirror image: no lights, just the glow, gone after a short way down.
+    const twin = new THREE.InstancedMesh(shape, new THREE.ShaderMaterial({
+      uniforms: { dim: U.dim },
+      vertexShader: `${TOWER_HEAD} varying vec3 vC; void main(){ vec3 transformed = position; ${TOWER_PLACE} vC = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(transformed, 1.); }`,
+      fragmentShader: `precision highp float; varying vec3 vB, vN0, vC; varying vec4 vDay; uniform float dim; ${WINDOWS}
+        void main(){ float lamp = windows(vB, vN0, vDay.x), roof = smoothstep(vDay.y - .032, vDay.y - .022, vB.y);
+        vec3 c = vC * (.05 + .05 * max(vN0.z, 0.)) + mix(vC, vec3(.85,.95,1.), .3) * lamp * 1.1 + vC * roof * 1.4;
+        gl_FragColor = vec4(c * dim * exp(-vB.y * .75), 1.); }`,
+    }), busy.length);
+    twin.instanceMatrix = towers.instanceMatrix;
+    twin.instanceColor = towers.instanceColor;
+    twin.frustumCulled = false;
+    under.add(twin);
+
+    // The best day sends a soft light up into the night.
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 6.5).translate(0, 3.25, 0), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { power: { value: 0 }, c: { value: gold } },
+      vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: 'varying vec2 u; uniform float power; uniform vec3 c; void main(){ float x=abs(u.x-.5)*2., w=.16+u.y*.55; float k=exp(-x*x/(w*w)*2.6)*pow(1.-u.y,1.7)*smoothstep(1.,.8,x); gl_FragColor=vec4(c*k*power,1.); }',
+    }));
+    group.add(beam);
 
     /* month names on the floor, for the view from above */
     const months = new THREE.Group();
@@ -57,101 +295,236 @@ export default {
       const m = dayAt(d.i).getUTCMonth();
       if (d.i % 7 === 0 && m !== last) {
         if (last !== -1 || dayAt(d.i).getUTCDate() < 15) {
-          const t = label(dayAt(d.i).toLocaleString('en', { month: 'short', timeZone: 'UTC' }), { h: 0.42, color: '#a9b1d6' });
+          const t = label(dayAt(d.i).toLocaleString('en', { month: 'short', timeZone: 'UTC' }), { h: 0.5, color: '#c9cff0' });
           t.rotation.x = -Math.PI / 2;
-          t.position.set(d.x + 0.3, 0.03, 4.1 * GAP + 0.1);
+          t.position.set(d.x + 0.3, 0.03, 4.1 * GAP + 0.14);
           months.add(t);
         }
         last = m;
       }
     });
+    // The best day gets a word of its own, in its own colour.
+    const top1 = label(`Best day: ${best.n}`, { h: 0.5, color: '#ffc061' });
+    top1.rotation.x = -Math.PI / 2;
+    top1.position.set(9.5 - top1.userData.width / 2, 0.03, 4.1 * GAP + 0.76);
+    months.add(top1);
     group.add(months);
 
     /* the name */
-    const skin = gloss(0xf2f3ff, 0.18).clone();
-    skin.envMapIntensity = 1.5;
+    const skin = new THREE.MeshPhysicalMaterial({ color: 0xf2f3ff, roughness: 0.2, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.5 });
+    // Shared by the letters and their reflection: forging light, travelling gleam, warmth near the pointer.
+    const SHINE = `
+      float bevel(vec3 n){ float z = abs(n.z); return smoothstep(.04, .3, z) * (1. - smoothstep(.93, .995, z)); }
+      vec3 shine(vec3 q, vec3 n){
+        float e = bevel(n), d = q.x + q.y * .55 - sweep, hot = max(front - q.x, 0.);
+        vec3 c = vec3(.80,.90,1.) * exp(-d * d * 1.1) * (e * 1.5 + .14);
+        c += vec3(.55,.85,1.15) * (exp(-hot * 1.15) * 1.5 + exp(-hot * 5.) * 2.);
+        float near = finger.w * exp(-dot(q.xy - finger.xy, q.xy - finger.xy) * .55);
+        return c + mix(vec3(.42,.32,1.), vec3(.20,.75,.95), smoothstep(-5., 5., q.x)) * near * (e * 1.1 + .10);
+      }`;
+    const SHINE_IN = 'uniform float sweep, front; uniform vec4 finger;';
+    skin.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { sweep: U.sweep, front: U.front, finger: U.finger, home: U.home });
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vQ, vN0; uniform vec3 home;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvN0 = normal; vQ = (modelMatrix * vec4(position, 1.)).xyz - home;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ, vN0; ${SHINE_IN} ${SHINE}`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          if (vQ.x > front) discard;
+          diffuseColor.rgb *= .91 + .09 * sin(vQ.x * .9 + vQ.y * 2.6 + 1.); // a soft reflection lies across the polish
+          float side = 1. - smoothstep(.02, .35, abs(vN0.z)); // the sides are darker glass, so every letter stands clear of the next
+          diffuseColor.rgb *= mix(mix(vec3(.60,.62,.86), vec3(1.), smoothstep(-.1, 1.2, vQ.y)), vec3(.16,.13,.42), side);`)
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shine(vQ, normalize(vN0));');
+    };
+    const wet = new THREE.ShaderMaterial({
+      uniforms: { sweep: U.sweep, front: U.front, finger: U.finger, home: U.home, dim: U.dim },
+      vertexShader: 'varying vec3 vQ, vN0; uniform vec3 home; void main(){ vN0 = normal; vec4 q = modelMatrix * vec4(position, 1.); vQ = q.xyz - home; vQ.y = -vQ.y; gl_Position = projectionMatrix * viewMatrix * q; }',
+      fragmentShader: `precision highp float; varying vec3 vQ, vN0; uniform float dim; ${SHINE_IN} ${SHINE}
+        void main(){ if (vQ.x > front) discard; vec3 n = normalize(vN0);
+        float side = 1. - smoothstep(.02, .35, abs(n.z));
+        vec3 c = mix(vec3(.46,.50,.72), vec3(.07,.06,.24), side) * (.15 + .85 * max(dot(n, vec3(-.36,.55,.70)), 0.)) + vec3(.10,.06,.36) * max(-n.x, 0.) + vec3(.01,.18,.26) * max(n.x, 0.);
+        gl_FragColor = vec4((c + shine(vQ, n)) * dim * exp(-max(vQ.y, 0.) * 2.), 1.); }`,
+    });
+
     const words = ['Kaushik', 'Gaur'].map((word) => [...word]);
-    const letters = [];
+    const TRACK = 0.05;
+    const letters = [], shapes = {};
     words.forEach((chars, w) => {
-      const total = chars.reduce((s, ch) => s + glyphs[ch].w, 0);
+      const total = chars.reduce((s, ch) => s + glyphs[ch].w + TRACK, -TRACK);
       let x = -total / 2;
       chars.forEach((ch) => {
-        const m = new THREE.Mesh(letter(ch), skin);
+        shapes[ch] ??= letter(ch);
+        const m = new THREE.Mesh(shapes[ch], skin);
         m.castShadow = m.receiveShadow = true;
+        const r = new THREE.Mesh(shapes[ch], wet);
+        r.matrixAutoUpdate = false;
+        r.matrix = m.matrix;
         group.add(m);
-        letters.push({ m, word: w, at: x + glyphs[ch].w / 2, total, tilt: 0, spin: 0, k: letters.length });
-        x += glyphs[ch].w;
+        under.add(r);
+        letters.push({ m, r, word: w, at: x + glyphs[ch].w / 2, total, tilt: 0, turn: 0, k: letters.length });
+        x += glyphs[ch].w + TRACK;
       });
     });
 
-    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const spot = new THREE.Vector3(99, 0, 99);
-    let stacked = false;
+    /* the contributions as loose cubes, one each, before they become the name */
+    const plan = cells(words.flat(), year.total);
+    const roll = random(41);
+    // Two streams, one from each side, wind around each other and close in on the name.
+    const bits = plan.list.map((q) => ({ ...q, way: roll() < 0.5 ? -1 : 1, a: (roll() - 0.5) * 0.7, r: roll(), far: roll(), late: roll(), hue: roll(), rx: roll() * 6 - 3, ry: roll() * 6 - 3 }));
+    const cubeSkin = new THREE.ShaderMaterial({
+      uniforms: { dim: { value: 1 } },
+      vertexShader: 'varying vec2 u; varying vec3 vC, vN0; varying float deep; void main(){ u=uv; vC=instanceColor; vec4 q=instanceMatrix*vec4(position,1.); deep=q.y; vN0=mat3(instanceMatrix)*normal; gl_Position=projectionMatrix*modelViewMatrix*q; }',
+      fragmentShader: `precision highp float; varying vec2 u; varying vec3 vC, vN0; varying float deep; uniform float dim;
+        void main(){ vec2 d=.5-abs(u-.5), w=fwidth(u); float e=1.-smoothstep(.09,.09+max(w.x,w.y)*1.5,min(d.x,d.y)); vec3 n=normalize(vN0);
+        float l=.34+.36*max(n.y,0.)+.30*max(n.z,0.); gl_FragColor=vec4(vC*(l+e*.75)*(dim<1. ? dim*exp(-max(deep,0.)*1.5) : 1.),1.); }`,
+    });
+    const cubes = many(new THREE.BoxGeometry(1, 1, 1), cubeSkin, bits.length, { shadow: false, colors: true });
+    const wetCubes = new THREE.InstancedMesh(cubes.geometry, cubeSkin.clone(), bits.length);
+    wetCubes.material.uniforms.dim.value = 0.6;
+    wetCubes.instanceMatrix = cubes.instanceMatrix;
+    wetCubes.instanceColor = cubes.instanceColor;
+    wetCubes.frustumCulled = false;
+    group.add(cubes);
+    under.add(wetCubes);
+    const violet = new THREE.Color(P.violet), white = new THREE.Color(0xdff4ff);
+
+    const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), wall = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
+    const spot = new THREE.Vector3(0, 0, 0), aim = new THREE.Vector3(0, 0.8, DEEP);
+    let stacked = false, age = 0, was = 0, near = 0;
 
     return {
       group,
-      hits: [tiles],
-      /** What to say about the bar under the pointer. */
+      hits: [towers, pads],
+      /** What to say about the tower under the pointer. */
       describe(hit) {
-        const d = days[hit.instanceId];
+        const d = (hit.object === pads ? quiet : busy)[hit.instanceId];
         if (!d) return null;
         return `${dayAt(d.i).toLocaleString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}: ${d.n || 'no'} contribution${d.n === 1 ? '' : 's'}`;
       },
-      update({ p, t, dt, seen, pointer }) {
-        motes.tick(t);
-        const age = calm ? 99 : seen;
-        const top = smooth(seg(p, 0.15, 0.75));
-        // Where the pointer touches the floor, bars swell and letters lean away.
-        if (!calm) {
-          const q = pointer.ray.ray.intersectPlane(ground.clone().translate(group.position), TMP);
-          if (q && Math.abs(pointer.ndc.x) <= 1) { q.sub(group.position); spot.lerp(q, 1 - Math.exp(-8 * dt)); }
-        }
-        for (const d of days) {
-          const grow = outExpo(clamp((age - d.wait) / 1.1));
-          const near = pointer.ndc.x > 1 ? 0 : Math.exp(-((d.x - spot.x) ** 2 + (d.z - spot.z) ** 2) * 1.1);
-          d.lift = damp(d.lift, near, 9, dt);
-          const breathe = calm || !d.n ? 0 : Math.sin(t * 1.3 + d.x * 0.9 + d.z) * 0.035;
-          const h = Math.max(0.02, d.h * grow * (1 + breathe) + d.lift * 0.32);
-          tiles.put(d.i, { x: d.x, y: h / 2, z: d.z, sx: 1, sy: h, sz: 1 });
-          caps.put(d.i, { x: d.x, y: h + 0.01, z: d.z });
-        }
-        tiles.done();
-        caps.done();
+      update({ p, t, dt, seen, pointer, fly = 0 }) {
+        // The arrival runs on its own clock. Scrolling hurries it along, and once over it stays over until the scene is left.
+        if (seen < was) age = 0;
+        was = seen;
+        age = calm ? 99 : Math.max(age, seen + p * 14);
 
-        const size = stacked ? 1.3 : 2;
+        U.clock.value = t;
+        const top = smooth(seg(p, 0.15, 0.75));
+        const half = stacked ? 3.2 : 7.6;
+        const front = age > 4 ? 99 : lerp(-half - 0.4, half + 0.4, (age - FORGE[0]) / FORGE[1]);
+        U.front.value = front;
+        U.heat.value = age > 4 ? 0 : smooth(seg(age, FORGE[0] - 0.1, FORGE[0] + 0.1)) * (1 - smooth(seg(age, FORGE[0] + FORGE[1] - 0.05, FORGE[0] + FORGE[1] + 0.35)));
+        // Every nine seconds a gleam travels along the edges.
+        U.sweep.value = calm || age < 3.4 ? 99 : lerp(-half - 3, half + 4, ((age - 3.4) % 9) / 3.4);
+
+        // Where the pointer is, on the floor and on the name.
+        const here = !calm && Math.abs(pointer.ndc.x) <= 1;
+        near = damp(near, here ? 1 : 0, 4, dt);
+        if (here) {
+          const ray = pointer.ray.ray;
+          wall.constant = -DEEP - group.position.z;
+          if (ray.intersectPlane(wall, TMP)) aim.lerp(TMP.sub(group.position), 1 - Math.exp(-7 * dt));
+          ground.constant = -group.position.y;
+          if (ray.intersectPlane(ground, TMP) && TMP.sub(group.position).lengthSq() < 500) spot.lerp(TMP, 1 - Math.exp(-7 * dt));
+          else spot.lerp(TMP.set(aim.x * 1.15, 0, 0), 1 - Math.exp(-7 * dt));
+        }
+
+        /* the year rises in a wave from January to today */
+        U.wave.value = age > 4 ? 99 : lerp(-13, 14, seg(age, 0.55, 2.1));
+        const ripple = (d) => {
+          const far2 = (d.x - spot.x) ** 2 + (d.z - spot.z) ** 2;
+          d.lift = damp(d.lift, near * Math.exp(-far2 * 0.9) * (0.8 + 0.2 * Math.cos(Math.sqrt(far2) * 5 - t * 2.4)), 8, dt);
+          return clamp((age - 0.75 - ((d.x + 9.4) / 18.8) * 0.85) / 0.95);
+        };
+        busy.forEach((d, j) => {
+          const g = ripple(d);
+          const breathe = calm ? 0 : Math.sin(t * 0.8 + d.x * 0.9 + d.z) * 0.012;
+          towers.put(j, { x: d.x, y: 0, z: d.z, sx: 1, sy: Math.max(0.04, d.h * (g ? outBack(g, 1.1) : 0) * (1 + breathe) + d.lift * 0.3), sz: 1 });
+        });
+        towers.done();
+        quiet.forEach((d, j) => { ripple(d); pads.put(j, { x: d.x, y: 0, z: d.z, sx: 1, sy: d.h + d.lift * 0.26, sz: 1 }); });
+        pads.done();
+        beam.position.set(best.x, best.h, best.z);
+        beam.rotation.y = -0.45;
+        beam.material.uniforms.power.value = 0.42 * smooth(seg(age, 2.2, 3.2)) * (1 - smooth(seg(p, 0.12, 0.4)));
+        beam.visible = beam.material.uniforms.power.value > 0.002;
+
+        /* the name */
+        const size = stacked ? 1.3 : 1.9;
         for (const l of letters) {
-          const land = clamp((age - 0.35 - l.k * 0.07) / 0.9);
-          const down = outBack(land, 1.1);
-          const wide = stacked ? 0 : (l.word ? 1 : -1) * ((l.word ? letters[0].total : letters[7].total) / 2 + 0.14);
+          const wide = stacked ? 0 : (l.word ? 1 : -1) * ((l.word ? letters[0].total : letters[7].total) / 2 + 0.13);
           const x = (l.at + wide) * size;
-          const away = Math.exp(-((x - spot.x) ** 2) * 0.35 - (spot.z - 1.5) ** 2 * 0.05) * (1 - top);
-          l.tilt = damp(l.tilt, away * -0.34, 6, dt);
+          const y0 = stacked && !l.word ? size * 0.92 : 0.045;
+          // The word stands on a gentle curve, every letter turned a little toward the visitor.
+          const z0 = DEEP + (stacked && l.word ? 0.5 : 0) + x * x * 0.012;
+          const face = Math.atan((x + 1) / 14) * -0.6;
+          const pull = near * Math.exp(-((x - aim.x) ** 2) * 0.32 - Math.max(0, Math.abs(aim.y - y0 - 0.6) - 0.8) ** 2 * 0.5) * (1 - top);
+          l.tilt = damp(l.tilt, pull, 6, dt);
+          l.turn = damp(l.turn, pull * clamp((aim.x - x) * 0.55, -1, 1), 6, dt);
           // On scroll the letters let go one by one and sail up past the camera.
           const go = seg(p, 0.05 + l.k * 0.022, 0.34 + l.k * 0.022);
           const g = go * go;
-          l.m.position.set(x * (1 + g * 0.9), lerp(9 + l.k * 0.4, stacked && !l.word ? size * 0.92 : 0.06, down) + g * 11, 1.5 + (stacked && l.word ? 0.5 : 0) + g * 9); // in front of the year, so no bar hides a letter
-          l.m.rotation.set(l.tilt - g * 1.5, (1 - outExpo(land)) * 1.6 + g * (l.k % 2 ? 1.4 : -1.4) + (calm ? 0 : Math.sin(t * 0.5 + l.k * 0.5) * 0.035), g * (l.k - 5) * 0.12);
+          l.m.position.set(x * (1 + g * 0.9), y0 + g * 11, z0 + g * 9 + l.tilt * 0.22); // in front of the year, so no tower hides a letter
+          l.m.rotation.set(l.tilt * -0.15 - g * 1.5, face * (1 - g) + l.turn * 0.34 + g * (l.k % 2 ? 1.4 : -1.4) + (calm ? 0 : Math.sin(t * 0.45 + l.k * 0.5) * 0.018), g * (l.k - 5) * 0.12);
           l.m.scale.setScalar(size);
           l.m.visible = go < 1;
+          l.m.updateMatrix();
+          l.r.visible = g < 0.2 && top < 0.98;
+          l.r.matrixWorldNeedsUpdate = true;
         }
+        U.finger.value.set(aim.x, aim.y, 0, near);
+        U.tap.value.set(spot.x, 0, spot.z, near);
+
+        /* contributions fly in on a long spiral around the name and lock into place */
+        const loose = age < FORGE[0] + FORGE[1] + 0.6;
+        cubes.visible = wetCubes.visible = loose;
+        if (loose) {
+          const unit = plan.step * size * 0.86;
+          bits.forEach((b, j) => {
+            const l = letters[b.k];
+            SPOT.set(b.x, b.y, 0.05).applyMatrix4(l.m.matrix);
+            const e = clamp((age - (b.way > 0 ? 1 - b.k / 10 : b.k / 10) * 0.3 - b.late * 0.24) / 0.95);
+            const k = (1 - e) ** 2.1;
+            const R = k * (2.5 + b.r * 0.8), a = b.a + (b.way > 0 ? Math.PI : 0) + k * 3.4 + SPOT.x * 0.62;
+            const done = seg(front - SPOT.x, 0, 0.9);
+            const heat = Math.exp(-((front - SPOT.x) ** 2) * 1.6);
+            const s = unit * smooth(seg(e, 0, 0.14)) * (1 + k * 0.25) * (1 - done);
+            cubes.put(j, {
+              x: SPOT.x + b.way * k * (8 + b.far * 1.5), y: SPOT.y + R * (1.02 + Math.sin(a)), z: SPOT.z + R * Math.cos(a) * 1.7 - k * 1.5,
+              rx: b.rx * k * 2, ry: b.ry * k * 2, s,
+            });
+            c.copy(b.way > 0 ? hi : violet).lerp(lo, b.hue * 0.45).multiplyScalar(1.1).lerp(white, heat * 0.8).multiplyScalar(1 + heat * 1.2);
+            cubes.setColorAt(j, c);
+          });
+          cubes.done();
+        }
+
+        const f = floor.material.uniforms;
+        f.top.value = top;
+        f.name.value = half * (1 - smooth(seg(p, 0.05, 0.4)));
+        f.grown.value = smooth(seg(age, 1.4, 2.6));
+        U.dim.value = 1 - smooth(seg(top, 0.3, 0.95));
+        under.visible = U.dim.value > 0.01;
+        sky.material.uniforms.power.value = smooth(seg(age, 0, 1.4)) * (1 - top) * (1 - smooth(seg(fly, 0, 0.3)));
+        sky.visible = sky.material.uniforms.power.value > 0.004;
+        months.visible = p > 0.44;
         months.children.forEach((m) => { m.material.opacity = smooth(seg(p, 0.45, 0.8)); });
       },
       camera(p, out, portrait) {
         stacked = portrait;
         const e = inOut(seg(p, 0.12, 0.92));
+        const settle = (1 - seg(age, 0, 2.6)) ** 3; // starts low and further back, comes to rest as the name locks
         if (portrait) {
           // A phone is too narrow for the whole year side on, so look down its length instead.
-          out.pos.set(lerp(-0.6, 12, e), lerp(2.2, 7.5, e), lerp(14, 4.6, e));
+          out.pos.set(lerp(-0.6, 12, e), lerp(2.2, 7.5, e) - settle * 0.9, lerp(14, 4.6, e) + settle * 2);
           out.look.set(lerp(0, 4.6, e), lerp(1.2, 0.2, e), 0);
           out.fov = lerp(32, 40, e);
           return;
         }
         // Street level, then up until the city reads as the contribution graph it is.
-        out.pos.set(lerp(-2.4, 0, e), lerp(1.9, 13.5, e), lerp(15.2, 10.5, e));
-        out.look.set(0, lerp(0.35, 0, e), lerp(0, 1.2, e));
+        out.pos.set(lerp(-1.2, 0.2, e) - settle * 2.5, lerp(1.75, 13.5, e) - settle * 1.1, lerp(15.3, 10.5, e) + settle * 2.2);
+        out.look.set(lerp(0, 0.2, e), lerp(0.35, 0, e), lerp(0, 1.2, e));
         out.fov = lerp(38, 42, e);
       },
     };
   },
 };
-const TMP = new THREE.Vector3();
+const TMP = new THREE.Vector3(), SPOT = new THREE.Vector3();
