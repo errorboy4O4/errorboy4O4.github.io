@@ -164,7 +164,16 @@ function slab(shape, height, chamfer, segments = 1) {
 
 /** All legends on one sheet, about twice as fine as the closest close-up shows them. One channel, so it stays small. */
 function atlas() {
-  const SW = 4096, SH = 2048, PX = 580, H = 0.7, GAP = 24;
+  const SW = 4096, SH = 2048, H = 0.7, GAP = 24;
+  const wide = (i) => LAYOUTS[0].at[i].w - 0.31;
+  // The largest lettering whose rows still fit. Key widths decide it, not the font, so it fits on every machine.
+  const fits = (px) => {
+    let x = 0, y = 0;
+    KEYS.forEach((k, i) => { if (!k.text) return; const W = Math.floor(wide(i) * px); if (x + W > SW) { x = 0; y += Math.floor(H * px) + GAP; } x += W + GAP; });
+    return y + H * px <= SH;
+  };
+  let PX = 700;
+  while (!fits(PX)) PX -= 4;
   const cv = document.createElement('canvas');
   cv.width = SW; cv.height = SH;
   const c = cv.getContext('2d');
@@ -173,21 +182,20 @@ function atlas() {
   let x = 0, y = 0;
   const rects = KEYS.map((k, i) => {
     if (!k.text) return { u: 0, v: 0, du: 0, dv: 0, w: 1, h: 1 };
-    const w = LAYOUTS[0].at[i].w - 0.31, W = Math.floor(w * PX), hh = Math.floor(H * PX);
+    const w = wide(i), W = Math.floor(w * PX), hh = Math.floor(H * PX);
     if (x + W > SW) { x = 0; y += hh + GAP; }
     const lines = k.text.split('|');
     const set = (n) => { c.font = `760 ${n}px ${FONT}`; if ('fontStretch' in c) c.fontStretch = 'condensed'; };
     let size = PX * (lines.length > 1 ? 0.375 : 0.46);
     set(size);
-    const wide = Math.max(...lines.map((l) => c.measureText(l).width));
-    size = Math.min(size, (size * (W - PX * 0.07)) / wide);
+    const long = Math.max(...lines.map((l) => c.measureText(l).width));
+    size = Math.min(size, (size * (W - PX * 0.07)) / long);
     set(size);
     lines.forEach((l, n) => c.fillText(l, x + W / 2, y + hh / 2 + size * 0.33 + (n - (lines.length - 1) / 2) * size * 0.95));
     const r = { u: x / SW, v: y / SH, du: W / SW, dv: hh / SH, w, h: H };
     x += W + GAP;
     return r;
   });
-  if (y + H * PX > SH) console.error('legend sheet overflows');
   const map = new THREE.CanvasTexture(cv);
   map.format = THREE.RedFormat;
   map.anisotropy = 16;
@@ -200,7 +208,7 @@ function capMaterials(map, px) {
       .replace('#include <common>', '#include <common>\nattribute vec2 aExt;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.xz += sign(position.xz) * aExt;');
   };
-  const skin = new THREE.MeshStandardMaterial({ roughness: 0.52, metalness: 0, envMapIntensity: 1.1 });
+  const skin = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0, envMapIntensity: 1.2 });
   skin.onBeforeCompile = (s) => {
     s.uniforms.legends = { value: map };
     stretch(s);
@@ -457,6 +465,9 @@ export default {
         C.pcb.position.y = Y.pcb - 0.02 + offPcb;
         C.plate.position.y = Y.plate + offPlate;
         C.frame.position.y = 0.48 + offFrame;
+
+        // Once the keys are on, nothing under them can cast a shadow anyone sees.
+        housings.castShadow = stems.castShadow = C.plate.castShadow = C.pcb.children[0].castShadow = p < 0.21;
 
         /* the shockwave from Ship it */
         const hit = seg(p, 0.852, 0.866), release = seg(p, 0.878, 0.9);

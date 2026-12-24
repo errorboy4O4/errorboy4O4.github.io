@@ -421,7 +421,7 @@ export default {
         U.spin3.value = T * 0.11 + p * 5;
         const sway = Math.sin(T * 0.21) * 0.13;
         U.spin4.value = sway;
-        U.bead.value = (half ? 1.35 : 1) * (lerp(0.03, 0.037, smooth(seg(p, 0.25, 0.4))) + 0.006 * smooth(seg(p, 0.8, 0.92)));
+        U.bead.value = (half ? 1.55 : 1) * (lerp(0.03, 0.037, smooth(seg(p, 0.25, 0.4))) + 0.006 * smooth(seg(p, 0.8, 0.92)));
         U.flicker.value = calm ? 0 : 1;
         motes.tick(T);
 
