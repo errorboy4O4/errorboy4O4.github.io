@@ -283,7 +283,7 @@ function coinMaterials() {
   write(x, '₹', 260, 284, 290, '#ffe3a0', 800, 'center'); // struck edge catching light
   write(x, '₹', 255, 277, 290, '#7d430c', 800, 'center');
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 16;
-  const face = solid({ map, roughness: 0.4, metalness: 0.2, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.1 });
+  const face = solid({ map, roughness: 0.62, metalness: 0.1, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.1 });
   return [solid({ color: 0xffb743, roughness: 0.38, metalness: 0.5 }), face, face];
 }
 
@@ -729,7 +729,7 @@ export default {
           coupon.visible = hit > 0;
           coupon.position.set(0.24, -2.26, lerp(2, 0.12, hit * hit));
           coupon.rotation.z = lerp(0.32, -0.06, hit * hit);
-          coupon.scale.setScalar(lerp(1.35, 1, hit));
+          coupon.scale.setScalar(lerp(1.18, 1, hit));
         }
 
         /* 3 */

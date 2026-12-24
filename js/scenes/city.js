@@ -5,8 +5,8 @@ import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, damp, many, label, 
 const load = (f) => fetch(new URL(`../../assets/${f}`, import.meta.url)).then((r) => r.json());
 const [glyphs, year] = await Promise.all([load('glyphs.json'), load('year.json')]);
 
-const GAP = 0.36;
-const WIDE = 0.29;
+const GAP = 0.345;
+const WIDE = 0.28;
 const STEP = 3.6 / Math.max(...year.days); // height of one contribution
 const WEEKS = Math.ceil(year.days.length / 7);
 const HIGH = Math.max(...year.days);
@@ -140,6 +140,10 @@ float windows(vec3 b, vec3 n, float count){
   vec2 k = clamp(.5 - d / w, 0., 1.);
   return k.x * k.y;
 }`;
+// While the name stands there, the walls right behind it go dark, so every letter keeps a clean outline. hush = where the
+// letters still stand (from x to x).
+const HUSH = `uniform vec2 hush;
+float behind(float x, float y){ return mix(1., .13, smoothstep(hush.x - .5, hush.x + .5, x) * (1. - smoothstep(hush.y - .1, hush.y + .5, x)) * (1. - smoothstep(1.15, 1.9, y))); }`;
 const TOWER_HEAD = 'attribute float count; varying vec3 vB, vN0; varying vec4 vDay;';
 // Keeps the bevel its true size however tall the tower is, and hands the picture part what it needs.
 const TOWER_PLACE = `float tall = length(instanceMatrix[1].xyz);
@@ -185,7 +189,7 @@ void main(){
 export default {
   id: 'city',
   side: 'center',
-  mood: { bg: 0x05060f, key: 0xe6e8ff, keyPower: 3.7, keyAt: [-3, 9, 11], rim: P.cyan, rimPower: 3, rimAt: [8, 5, -9], fill: 0.3, fogNear: 19, fogFar: 46, bloom: 0.5 },
+  mood: { bg: 0x05060f, key: 0xe6e8ff, keyPower: 3.7, keyAt: [-3, 9, 11], rim: P.cyan, rimPower: 3, rimAt: [8, 5, -9], fill: 0.3, fogNear: 19, fogFar: 46, bloom: 0.24 },
 
   create({ calm }) {
     const group = new THREE.Group();
@@ -193,7 +197,7 @@ export default {
     under.scale.y = -1;
     group.add(under);
     const U = {
-      front: { value: 99 }, sweep: { value: 99 }, clock: { value: 0 }, heat: { value: 0 }, wave: { value: 99 },
+      front: { value: 99 }, sweep: { value: 99 }, clock: { value: 0 }, heat: { value: 0 }, wave: { value: 99 }, hush: { value: new THREE.Vector2(99, 0) },
       finger: { value: new THREE.Vector4() }, tap: { value: new THREE.Vector4() }, home: { value: group.position }, dim: { value: 1 },
     };
 
@@ -236,11 +240,11 @@ export default {
     shape.setAttribute('count', new THREE.InstancedBufferAttribute(new Float32Array(busy.map((d) => d.n)), 1));
     const body = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.35 });
     body.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { clock: U.clock, tap: U.tap });
+      Object.assign(s.uniforms, { clock: U.clock, tap: U.tap, hush: U.hush });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TOWER_HEAD}`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; objectNormal.y *= length(instanceMatrix[1].xyz);')
         .replace('#include <begin_vertex>', `vec3 transformed = position; ${TOWER_PLACE}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB, vN0; varying vec4 vDay; uniform float clock; uniform vec4 tap; ${WINDOWS}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB, vN0; varying vec4 vDay; uniform float clock; uniform vec4 tap; ${HUSH} ${WINDOWS}`)
         .replace('#include <emissivemap_fragment>', `
           vec3 tone = vColor.rgb; float big = clamp(vDay.x / ${HIGH.toFixed(1)}, 0., 1.);
           float lamp = windows(vB, vN0, vDay.x) * (.86 + .14 * sin(clock * .5 + floor(vB.y / ${(STEP * 2).toFixed(4)}) * 2.4 + vDay.z * 3.));
@@ -248,7 +252,8 @@ export default {
           float touch = tap.w * exp(-dot(vDay.zw - tap.xz, vDay.zw - tap.xz) * 1.1);
           diffuseColor.rgb = tone * .30;
           totalEmissiveRadiance += mix(tone, vec3(.85,.95,1.), .30) * lamp * (.80 + .35 * big + touch * .5);
-          totalEmissiveRadiance += tone * (roof * (1.0 + .75 * big) + .05 + .10 * vB.y / vDay.y + touch * .22);`);
+          totalEmissiveRadiance += tone * (roof * (1.0 + .75 * big) + .05 + .10 * vB.y / vDay.y + touch * .22);
+          float quiet = behind(vDay.z, vB.y); totalEmissiveRadiance *= quiet; diffuseColor.rgb *= quiet;`);
     };
     const towers = many(shape, body, busy.length, { colors: true });
     busy.forEach((d, j) => towers.setColorAt(j, d === best ? c.copy(gold) : c.copy(lo).lerp(hi, Math.sqrt(d.n / HIGH))));
@@ -268,12 +273,12 @@ export default {
 
     // Their mirror image: no lights, just the glow, gone after a short way down.
     const twin = new THREE.InstancedMesh(shape, new THREE.ShaderMaterial({
-      uniforms: { dim: U.dim },
+      uniforms: { dim: U.dim, hush: U.hush },
       vertexShader: `${TOWER_HEAD} varying vec3 vC; void main(){ vec3 transformed = position; ${TOWER_PLACE} vC = instanceColor; gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(transformed, 1.); }`,
-      fragmentShader: `precision highp float; varying vec3 vB, vN0, vC; varying vec4 vDay; uniform float dim; ${WINDOWS}
+      fragmentShader: `precision highp float; varying vec3 vB, vN0, vC; varying vec4 vDay; uniform float dim; ${HUSH} ${WINDOWS}
         void main(){ float lamp = windows(vB, vN0, vDay.x), roof = smoothstep(vDay.y - .032, vDay.y - .022, vB.y);
         vec3 c = vC * (.05 + .05 * max(vN0.z, 0.)) + mix(vC, vec3(.85,.95,1.), .3) * lamp * 1.1 + vC * roof * 1.4;
-        gl_FragColor = vec4(c * dim * exp(-vB.y * .75), 1.); }`,
+        gl_FragColor = vec4(c * dim * behind(vDay.z, vB.y) * exp(-vB.y * .75), 1.); }`,
     }), busy.length);
     twin.instanceMatrix = towers.instanceMatrix;
     twin.instanceColor = towers.instanceColor;
@@ -281,7 +286,7 @@ export default {
     under.add(twin);
 
     // The best day sends a soft light up into the night.
-    const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 6.5).translate(0, 3.25, 0), new THREE.ShaderMaterial({
+    const beam = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 0.85).translate(0, 0.425, 0), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { power: { value: 0 }, c: { value: gold } },
       vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
       fragmentShader: 'varying vec2 u; uniform float power; uniform vec3 c; void main(){ float x=abs(u.x-.5)*2., w=.16+u.y*.55; float k=exp(-x*x/(w*w)*2.6)*pow(1.-u.y,1.7)*smoothstep(1.,.8,x); gl_FragColor=vec4(c*k*power,1.); }',
@@ -295,18 +300,18 @@ export default {
       const m = dayAt(d.i).getUTCMonth();
       if (d.i % 7 === 0 && m !== last) {
         if (last !== -1 || dayAt(d.i).getUTCDate() < 15) {
-          const t = label(dayAt(d.i).toLocaleString('en', { month: 'short', timeZone: 'UTC' }), { h: 0.5, color: '#c9cff0' });
+          const t = label(dayAt(d.i).toLocaleString('en', { month: 'short', timeZone: 'UTC' }), { h: 0.74, color: '#f1f3ff', weight: 700 });
           t.rotation.x = -Math.PI / 2;
-          t.position.set(d.x + 0.3, 0.03, 4.1 * GAP + 0.14);
+          t.position.set(d.x + 0.4, 0.03, 4.1 * GAP + 0.24);
           months.add(t);
         }
         last = m;
       }
     });
     // The best day gets a word of its own, in its own colour.
-    const top1 = label(`Best day: ${best.n}`, { h: 0.5, color: '#ffc061' });
+    const top1 = label(`Best day: ${best.n}`, { h: 0.74, color: '#ffcb78', weight: 700 });
     top1.rotation.x = -Math.PI / 2;
-    top1.position.set(9.5 - top1.userData.width / 2, 0.03, 4.1 * GAP + 0.76);
+    top1.position.set(9.3 - top1.userData.width / 2, 0.03, 4.1 * GAP + 0.98);
     months.add(top1);
     group.add(months);
 
@@ -317,7 +322,8 @@ export default {
       float bevel(vec3 n){ float z = abs(n.z); return smoothstep(.04, .3, z) * (1. - smoothstep(.93, .995, z)); }
       vec3 shine(vec3 q, vec3 n){
         float e = bevel(n), d = q.x + q.y * .55 - sweep, hot = max(front - q.x, 0.);
-        vec3 c = vec3(.80,.90,1.) * exp(-d * d * 1.1) * (e * 1.5 + .14);
+        float side = 1. - smoothstep(.02, .35, abs(n.z));
+        vec3 c = vec3(.80,.92,1.1) * (exp(-d * d * 1.3) * (e * 2.2 + .42 + side * .5) + exp(-d * d * .16) * e * .35);
         c += vec3(.55,.85,1.15) * (exp(-hot * 1.15) * 1.5 + exp(-hot * 5.) * 2.);
         float near = finger.w * exp(-dot(q.xy - finger.xy, q.xy - finger.xy) * .55);
         return c + mix(vec3(.42,.32,1.), vec3(.20,.75,.95), smoothstep(-5., 5., q.x)) * near * (e * 1.1 + .10);
@@ -330,10 +336,14 @@ export default {
       s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vQ, vN0; ${SHINE_IN} ${SHINE}`)
         .replace('#include <color_fragment>', `#include <color_fragment>
           if (vQ.x > front) discard;
-          diffuseColor.rgb *= .91 + .09 * sin(vQ.x * .9 + vQ.y * 2.6 + 1.); // a soft reflection lies across the polish
           float side = 1. - smoothstep(.02, .35, abs(vN0.z)); // the sides are darker glass, so every letter stands clear of the next
-          diffuseColor.rgb *= mix(mix(vec3(.60,.62,.86), vec3(1.), smoothstep(-.1, 1.2, vQ.y)), vec3(.16,.13,.42), side);`)
-        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += shine(vQ, normalize(vN0));');
+          float up = smoothstep(0., 1.25, vQ.y), edge = bevel(vN0);
+          diffuseColor.rgb *= mix(mix(vec3(.74,.74,.96), vec3(1.), up), vec3(.12,.09,.36), side);`)
+        // Satin white: the fronts carry most of their own light, so they stay the brightest thing here from any angle.
+        .replace('#include <emissivemap_fragment>', `vec3 lean = normalize(vN0);
+          totalEmissiveRadiance += (1. - side) * (1. - edge) * mix(vec3(.10,.10,.17), vec3(.215,.22,.245), up) * (1. - .55 * smoothstep(1.7, 3.4, vQ.y)) * (1. + .35 * smoothstep(3., 8., abs(vQ.x)));
+          totalEmissiveRadiance += edge * (vec3(.75,.80,.95) * max(lean.y * .8 - lean.x * .35, 0.) + vec3(.10,.06,.34) * max(-lean.y, 0.));
+          totalEmissiveRadiance += shine(vQ, lean);`);
     };
     const wet = new THREE.ShaderMaterial({
       uniforms: { sweep: U.sweep, front: U.front, finger: U.finger, home: U.home, dim: U.dim },
@@ -341,7 +351,7 @@ export default {
       fragmentShader: `precision highp float; varying vec3 vQ, vN0; uniform float dim; ${SHINE_IN} ${SHINE}
         void main(){ if (vQ.x > front) discard; vec3 n = normalize(vN0);
         float side = 1. - smoothstep(.02, .35, abs(n.z));
-        vec3 c = mix(vec3(.46,.50,.72), vec3(.07,.06,.24), side) * (.15 + .85 * max(dot(n, vec3(-.36,.55,.70)), 0.)) + vec3(.10,.06,.36) * max(-n.x, 0.) + vec3(.01,.18,.26) * max(n.x, 0.);
+        vec3 c = mix(vec3(.56,.60,.82), vec3(.07,.06,.24), side) * (.15 + .85 * max(dot(n, vec3(-.36,.55,.70)), 0.)) + vec3(.10,.06,.36) * max(-n.x, 0.) + vec3(.01,.18,.26) * max(n.x, 0.);
         gl_FragColor = vec4((c + shine(vQ, n)) * dim * exp(-max(vQ.y, 0.) * 2.), 1.); }`,
     });
 
@@ -448,9 +458,10 @@ export default {
         beam.visible = beam.material.uniforms.power.value > 0.002;
 
         /* the name */
-        const size = stacked ? 1.3 : 1.9;
+        const size = stacked ? 1.3 : 1.88;
+        U.hush.value.set(lerp(-half - 2.5, half + 2, seg(p, 0.1, 0.46)), stacked ? 3.4 : half * 1.13);
         for (const l of letters) {
-          const wide = stacked ? 0 : (l.word ? 1 : -1) * ((l.word ? letters[0].total : letters[7].total) / 2 + 0.13);
+          const wide = stacked ? 0 : (l.word ? 1 : -1) * ((l.word ? letters[0].total : letters[7].total) / 2 + 0.2);
           const x = (l.at + wide) * size;
           const y0 = stacked && !l.word ? size * 0.92 : 0.045;
           // The word stands on a gentle curve, every letter turned a little toward the visitor.
@@ -506,7 +517,8 @@ export default {
         sky.material.uniforms.power.value = smooth(seg(age, 0, 1.4)) * (1 - top) * (1 - smooth(seg(fly, 0, 0.3)));
         sky.visible = sky.material.uniforms.power.value > 0.004;
         months.visible = p > 0.44;
-        months.children.forEach((m) => { m.material.opacity = smooth(seg(p, 0.45, 0.8)); });
+        months.children.forEach((m) => { m.material.opacity = smooth(seg(p, 0.45, 0.72)); });
+        if (stacked) top1.material.opacity = smooth(seg(p, 0.74, 0.92)); // on a phone it would be cut off on the way
       },
       camera(p, out, portrait) {
         stacked = portrait;
@@ -520,10 +532,10 @@ export default {
           return;
         }
         // Street level, then up until the city reads as the contribution graph it is.
-        const pan = Math.sin(e * Math.PI) * 0.9 + 0.12; // keeps the tall towers of the last weeks in the picture on the way up
-        out.pos.set(lerp(-1.2, 0.2, e) + pan - settle * 2.5, lerp(1.75, 13.5, e) - settle * 1.1, lerp(15.3, 10.5, e) + settle * 2.2);
-        out.look.set(lerp(0, 0.2, e) + pan, lerp(0.35, 0, e), lerp(0, 1.2, e));
-        out.fov = lerp(39.2, 42.5, e);
+        const mid = Math.sin(e * Math.PI), pan = mid * 0.5 + 0.12; // keeps the tall towers of the last weeks in the picture on the way up
+        out.pos.set(lerp(-1.2, 6.5, e) + pan - settle * 2.5, lerp(1.75, 10.6, e) - settle * 1.1, lerp(15.3, 11, e) + settle * 2.2);
+        out.look.set(lerp(0, 1.85, e) + pan, lerp(0.35, 0, e), lerp(0, 0.9, e));
+        out.fov = lerp(39.2, 40, e) + mid * 2.7;
       },
     };
   },
