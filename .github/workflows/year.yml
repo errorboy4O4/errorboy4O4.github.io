@@ -1,0 +1,46 @@
+name: Contribution numbers
+
+# Keeps the GitHub numbers on the home page current. Pull requests that touch this only fetch and check, they write nothing.
+on:
+  schedule:
+    - cron: "40 20 * * *" # 02:10 in India
+  workflow_dispatch:
+  pull_request:
+    paths: [scripts/year.mjs, .github/workflows/year.yml]
+
+permissions: {}
+
+concurrency: contribution-numbers
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - run: node scripts/year.mjs --check
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  update:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # commit the new numbers
+      pages: write # publish them
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: node scripts/year.mjs
+      - name: Commit and publish if anything changed
+        run: |
+          git diff --quiet && echo "No change" && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update contribution numbers"
+          git push
+          # A push made with this token does not rebuild GitHub Pages by itself, so ask for it.
+          gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds"

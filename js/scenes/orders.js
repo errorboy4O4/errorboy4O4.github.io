@@ -1,29 +1,23 @@
-// BharatCommerce: one point per delivered order, flying between a galaxy, a month skyline, a globe of customers and segment columns.
+// BharatCommerce: one point per delivered order, flying between a galaxy, a month skyline, a globe of customers and one column per state.
 import { THREE, P, clamp, lerp, seg, smooth, inOut, pulse, random, panel, stage, dust, FONT, VIEW } from '../kit.js';
 
 const N = 96478;          // delivered orders (exact)
 const PEOPLE = 93358;     // customers (exact)
 const BACK = 2801;        // customers who ordered more than once (exact)
-// Read off a chart, so each is only good to about 50 orders. The months before 2017 are not charted.
-const MONTHS = [750, 1650, 2550, 2300, 3550, 3150, 3900, 4200, 4150, 4500, 7250, 5550, 7050, 6550, 7000, 6800, 6750, 6100, 6150, 6350];
-// Share of customers in percent. Only two exact counts are published; the rest follow the rounded shares.
-const SEGMENTS = [
-  { name: 'At risk', pct: 23.4, n: 21823, color: 0xc9c4ee, x: -2.55, z: -0.75 },
-  { name: 'Loyal customers', pct: 20.2, color: P.cyan, x: 0.95, z: -1.35 },
-  { name: 'Hibernating', pct: 16.5, color: P.indigo, x: 2.95, z: -0.55 },
-  { name: 'Champions', pct: 16.2, n: 15149, color: P.violet, x: -0.8, z: -1.9 },
-  { name: 'Others', pct: 11.8, color: P.steel, x: -1.0, z: 0.35 },
-  { name: 'New customers', pct: 7.8, color: 0x7fe3e0, x: 0.75, z: 0.85 },
-  { name: 'Need attention', pct: 3.94, color: 0xb6a8ff, x: 2.35, z: 1.35 },
-  { name: 'Potential loyalists', pct: 0.103, color: P.mist, x: -2.35, z: 1.4 },
-  { name: 'About to sleep', pct: 0.0471, color: P.mist, x: -0.6, z: 2.1 },
+// Delivered orders per month, January 2017 to August 2018 (exact). The 267 orders from 2016 are not charted.
+const MONTHS = [750, 1653, 2546, 2303, 3546, 3135, 3872, 4193, 4150, 4478, 7289, 5513, 7069, 6555, 7003, 6798, 6749, 6099, 6159, 6351];
+// Where those customers live (exact). The 37 people seen in two states count once, where they first ordered.
+const STATES = [
+  { name: 'São Paulo', count: 39145, color: P.cyan, x: -2.3, z: -0.7, nudge: 0 },
+  { name: 'Rio de Janeiro', count: 11913, color: P.violet, x: -0.95, z: 1.25, nudge: -0.25 },
+  { name: 'Rest of Brazil', count: 31302, color: 0xc9c4ee, x: 0.95, z: -1.0, nudge: 0 },
+  { name: 'Minas Gerais', count: 10998, color: P.indigo, x: 2.35, z: 1.0, nudge: 0.1 },
 ];
-SEGMENTS.forEach((s) => { s.count = s.n ?? Math.round((s.pct / 100) * PEOPLE); });
-SEGMENTS[4].count += PEOPLE - SEGMENTS.reduce((a, s) => a + s.count, 0); // rounding remainder
+const share = (s) => `${Math.round((s.count / PEOPLE) * 100)}%`;
 
 const FLOOR = -2.7;
-const BAR = 0.31, PITCH = 0.415, TALL = 4.5 / 7250;
-const RAD = 0.66, RISE = 4.2 / 21823;
+const BAR = 0.31, PITCH = 0.415, TALL = 4.5 / 7289;
+const RAD = 0.66, RISE = 4.2 / 39145;
 const HERO = new THREE.Vector3(1.0, 0.16, 2.5);
 const GLOBE_Y = 0.35;
 const barX = (m) => (m - (MONTHS.length - 1) / 2) * PITCH;
@@ -145,10 +139,10 @@ function layouts() {
     c.copy(violet); paint(c3, i); paint(c4, i);
   }
 
-  /* 4. segment columns: the globe peels from the top, each band winding up into a column */
+  /* 4. state columns: the globe peels from the top, each band winding up into a column */
   const byHeight = order(people, (i) => 1 - height[i]);
   k = 0;
-  SEGMENTS.forEach((s, g) => {
+  STATES.forEach((s, g) => {
     const h = Math.max(s.count * RISE, 0.03), cap = RAD / (2 * h + RAD);
     d.set(s.color);
     s.h = h;
@@ -159,7 +153,7 @@ function layouts() {
       const q = top ? Math.sqrt((up - 1 + cap) / cap) * RAD : RAD;
       const v = top ? 1 : (j * 0.7548777 + r() * 0.012) % 1;
       const x = Math.cos(a), z = Math.sin(a);
-      a4.set([s.x + x * q, FLOOR + 0.03 + v * h, s.z + z * q, (g / 9) * 0.3 + v * (h / 4.2) * 0.55 + r() * 0.03], i * 4);
+      a4.set([s.x + x * q, FLOOR + 0.03 + v * h, s.z + z * q, (g / STATES.length) * 0.3 + v * (h / 4.2) * 0.55 + r() * 0.03], i * 4);
       face(n4, i, top ? 0 : x, top ? 1 : 0, top ? 0 : z);
       c.copy(d);
       if (top) c.lerp(paper, q > RAD * 0.93 ? 0.8 : 0.25);
@@ -345,11 +339,10 @@ export default {
       first: tag('Jan 2017', { h: 0.42 }),
       last: tag('Aug 2018', { h: 0.42 }),
       people: tag('93,358 customers'),
-      back: tag('2,801 came back', { color: '#ffd795' }),
-      risk: tag('At risk: 21,823'),
-      loyal: tag('Loyal: about 18,900'),
+      back: tag('2,801 ordered more than once', { color: '#ffd795' }),
     };
-    Object.values(tags).forEach((m) => group.add(m));
+    const names = STATES.map((s) => tag(`${s.name}: ${share(s)}`));
+    [...Object.values(tags), ...names].forEach((m) => group.add(m));
 
     /* invisible shapes for hover */
     const ghost = new THREE.MeshBasicMaterial();
@@ -363,10 +356,9 @@ export default {
       hits.push(m);
       return m;
     };
-    MONTHS.forEach((n, i) => target(new THREE.BoxGeometry(PITCH, n * TALL, PITCH), [barX(i), FLOOR + (n * TALL) / 2, barZ(i)], 2, `${monthName(i)}: about ${n.toLocaleString('en')} orders`));
+    MONTHS.forEach((n, i) => target(new THREE.BoxGeometry(PITCH, n * TALL, PITCH), [barX(i), FLOOR + (n * TALL) / 2, barZ(i)], 2, `${monthName(i)}: ${n.toLocaleString('en')} orders`));
     target(new THREE.SphereGeometry(2.3, 20, 14), [0, GLOBE_Y, 0], 3, '2,801 of 93,358 customers ordered more than once');
-    const posts = SEGMENTS.map((s) => target(new THREE.CylinderGeometry(RAD, RAD, s.h, 14), [s.x, FLOOR + s.h / 2, s.z], 4,
-      s.n ? `${s.name}: ${s.n.toLocaleString('en')} customers` : `${s.name}: about ${s.pct < 1 ? s.pct.toFixed(2) : Math.round(s.pct)}% of customers`));
+    const posts = STATES.map((s) => target(new THREE.CylinderGeometry(RAD, RAD, s.h, 14), [s.x, FLOOR + s.h / 2, s.z], 4, `${s.name}: ${share(s)} of customers`));
 
     const buffer = new THREE.Vector2();
     const eye = new THREE.Vector3(), toward = new THREE.Vector3();
@@ -427,7 +419,7 @@ export default {
 
         where = p < 0.25 ? 1 : p < 0.5 ? 2 : p < 0.75 ? 3 : 4;
         for (const h of hits) h.position.y = h.userData.stageId === where ? h.userData.y : 1e4;
-        SEGMENTS.forEach((s, i) => { const [x, z] = swing(s.x, s.z, sway); posts[i].position.x = x; posts[i].position.z = z; });
+        STATES.forEach((s, i) => { const [x, z] = swing(s.x, s.z, sway); posts[i].position.x = x; posts[i].position.z = z; });
 
         eye.copy(camPos);
         facing.setFromRotationMatrix(turnTo.lookAt(camPos, camLook, UP));
@@ -445,10 +437,11 @@ export default {
         show(tags.first, m(0.3, 0.34), barX(0) + 0.1, FLOOR - 0.15, barZ(0) + 0.8, k);
         show(tags.last, m(0.36, 0.4), barX(19) - 0.2, FLOOR - 0.2, barZ(19) + 0.9, 1.25 * k);
         show(tags.people, pulse(p, 0.575, 0.61, 0.74, 0.76), 0, 3.2, 0, 1.15 * k);
-        show(tags.back, pulse(p, 0.645, 0.68, 0.74, 0.76), 1.6, -1.95, 2.6, 1.1 * k);
-        const [ax, az] = swing(SEGMENTS[0].x, SEGMENTS[0].z, sway), [bx, bz] = swing(SEGMENTS[1].x, SEGMENTS[1].z, sway);
-        show(tags.risk, smooth(seg(p, 0.86, 0.895)), ax, FLOOR + SEGMENTS[0].h + 0.5, az, k);
-        show(tags.loyal, smooth(seg(p, 0.875, 0.91)), bx + 0.3, FLOOR + SEGMENTS[1].h + 0.5, bz, k);
+        show(tags.back, pulse(p, 0.645, 0.68, 0.74, 0.76), narrow ? 0.5 : 1.35, -1.95, 2.6, narrow ? 1.15 : 1.1);
+        STATES.forEach((s, i) => {
+          const [x, z] = swing(s.x, s.z, sway);
+          show(names[i], smooth(seg(p, 0.86 + i * 0.012, 0.895 + i * 0.012)), x + s.nudge, FLOOR + s.h + 0.5, z, narrow ? 1 : 0.9);
+        });
       },
       camera(p, out, portrait) {
         const e = aim(p);
