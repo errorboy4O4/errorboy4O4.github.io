@@ -154,7 +154,7 @@ function makePaper() {
       const done = P0.shut > 0.6 ? smooth((P0.shut - 0.6) / 0.4) : 0;
       y = Y;
       const settle = done * smooth(clamp(d / 0.35));
-      z = Z + settle * (3 * P0.gap - (2 * WH) / PI + P0.bulge * full * (y > 0 ? 1 - (y / HY) ** 2 : 1 - (y / HY) ** 2)) + (h - 3) * P0.gap;
+      z = Z + settle * (3 * P0.gap - (2 * WH) / PI + P0.bulge * full * (1 - (y / HY) ** 2)) + (h - 3) * P0.gap;
     } else if (l === 'back') z -= P0.bulge * 0.35 * full * (1 - (y / HY) ** 2);
     else {
       const top = y > 0 ? lerp(1, 1 - (y / HY) ** 2, P0.shut) : 1 - (y / HY) ** 2;
@@ -194,6 +194,13 @@ function makePaper() {
           const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
           q[a] += nx; q[a + 1] += ny; q[a + 2] += nz; q[b] += nx; q[b + 1] += ny; q[b + 2] += nz; q[c] += nx; q[c + 1] += ny; q[c + 2] += nz;
         }
+        if (!pose.f1 && l.kind !== 'flap') { // only bulging: take the exact slope, so no triangle edges show in the light
+          const b = pose.bulge * (l.kind === 'back' ? -0.35 : 1), open = l.kind === 'back' ? 1 : pose.shut;
+          for (let i = 0; i < l.n; i++) {
+            const x = at[i * 2], y = at[i * 2 + 1], fx = 1 - (x / HX) ** 2, k = y > 0 ? open : 1, e = pose.press * exp(-(x * x + (y - TIP) ** 2) * 2.2) * 4.4;
+            q[i * 3] = (b * 2 * x / (HX * HX)) * (1 - k * (y / HY) ** 2) - e * x; q[i * 3 + 1] = b * fx * k * 2 * y / (HY * HY) - e * (y - TIP); q[i * 3 + 2] = 1;
+          }
+        }
         const top = l.v0 * 3, low = (l.v0 + l.n) * 3;
         for (let i = 0; i < l.n * 3; i += 3) {
           const d = 1 / (sqrt(q[i] * q[i] + q[i + 1] * q[i + 1] + q[i + 2] * q[i + 2]) || 1);
@@ -232,6 +239,10 @@ vec3 air(vec3 d){
   return mix(night,day,dawn);
 }`;
 
+/** The words sit on the left, or below on a phone. Sky and clouds keep that side dark enough to read on. */
+const QUIET = `varying vec3 clip; uniform float tall; uniform float dawn2;
+  float calmSide(){ vec2 s=clip.xy/clip.z; float k=tall>.5?smoothstep(-.12,.42,s.y):smoothstep(-.42,.30,s.x); return mix(mix(.62,.27,dawn2),1.,k); }`;
+
 /** Heights of a bank of clouds, repeating: big domes, smaller ones on their backs, and small ones on those. */
 function cloudMap(n = 512) {
   const r = random(41), H = new Float32Array(n * n);
@@ -243,14 +254,14 @@ function cloudMap(n = 512) {
       for (let y = -R0; y <= R0; y++) for (let x = -R0; x <= R0; x++) {
         const d = R * R - x * x - y * y;
         if (d <= 0) continue;
-        const j = (((cy + y) | 0) + n) % n * n + (((cx + x) | 0) + n) % n, v = (c0 + sqrt(d)) / n, a = H[j], k = 0.026;
+        const j = (((cy + y) | 0) + n) % n * n + (((cx + x) | 0) + n) % n, v = (c0 + sqrt(d)) / n, a = H[j], k = 0.04;
         const e = clamp(0.5 + (0.5 * (v - a)) / k); // soft join
         H[j] = lerp(a, v, e) + k * e * (1 - e);
       }
     }
   };
-  gen(30, 0.1, 0.2, 0.3); gen(150, 0.045, 0.085, 0.42); gen(260, 0.022, 0.04, 0.45);
-  for (let k = 0; k < 3; k++) { // soften the seams between puffs
+  gen(34, 0.1, 0.19, 0.3); gen(130, 0.045, 0.085, 0.4);
+  for (let k = 0; k < 6; k++) { // soften the seams between puffs
     const S = H.slice();
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const u = ((y + 1) % n) * n, d = ((y + n - 1) % n) * n, l = (x + n - 1) % n, e = (x + 1) % n; H[y * n + x] = (S[y * n + x] * 2 + S[y * n + l] + S[y * n + e] + S[u + x] + S[d + x]) / 6; }
   }
@@ -298,9 +309,9 @@ function keepsakes(paint) {
   const white = 0xf1f2fb;
   /* the question that started a refund */
   const bubble = new Batch(), s = new THREE.Shape(), r = 0.23, x = -0.6, y = -0.32;
-  s.moveTo(x + 0.3, y); s.quadraticCurveTo(x + 0.27, y - 0.16, x + 0.1, y - 0.27); s.quadraticCurveTo(x + 0.44, y - 0.24, x + 0.62, y);
+  s.moveTo(x + 0.26, y); s.quadraticCurveTo(x + 0.26, y - 0.13, x + 0.13, y - 0.22); s.bezierCurveTo(x + 0.04, y - 0.29, x + 0.1, y - 0.34, x + 0.2, y - 0.32); s.quadraticCurveTo(x + 0.55, y - 0.25, x + 0.72, y);
   s.lineTo(0.6 - r, y); s.absarc(0.6 - r, y + r, r, -PI / 2, 0); s.absarc(0.6 - r, 0.4 - r, r, 0, PI / 2); s.absarc(x + r, 0.4 - r, r, PI / 2, PI); s.absarc(x + r, y + r, r, PI, PI * 1.5);
-  bubble.add(extrude(s, 0.12, 0.06, 4), white);
+  bubble.add(extrude(s, 0.17, 0.035, 4, 12), white);
   for (const k of [-1, 0, 1]) bubble.add(new THREE.SphereGeometry(0.085, 18, 12), P.indigo, k * 0.27, 0.04, 0.115, { sz: 0.5 });
 
   /* the open textbook */
@@ -351,7 +362,7 @@ function keepsakes(paint) {
 
   /* one key from the keyboard */
   const key = new Batch(), rings = 9, cap = [];
-  for (let i = 0; i <= rings; i++) { const u = i / rings; cap.push(i < 6 ? [0.5 - 0.1 * (i / 5) ** 0.85, -0.28 + 0.5 * (i / 5), 0.1 + 0.03 * (i / 5)] : [0.4 - 0.06 * (1 - cos(((i - 5) / 4) * PI / 2)) - (i === rings ? 0.02 : 0), 0.22 + 0.07 * sin(((i - 5) / 4) * PI / 2), 0.13]); u; }
+  for (let i = 0; i <= rings; i++) { const u = i / rings; cap.push(i < 6 ? [0.5 - 0.1 * (i / 5) ** 0.85, -0.28 + 0.5 * (i / 5), 0.1 + 0.03 * (i / 5)] : [0.4 - 0.06 * (1 - cos(((i - 5) / 4) * PI / 2)) - (i === rings ? 0.02 : 0), 0.22 + 0.07 * sin(((i - 5) / 4) * PI / 2), 0.13]); }
   for (let i = 1; i <= 4; i++) cap.push([0.32 * (1 - i / 4.05), 0.29 - 0.045 * (1 - (1 - i / 4) ** 2), 0.12 * (1 - i / 4.05)]);
   const pos = [], idx = [], C = 6, R = (C + 1) * 4;
   for (const [h, yy, rr] of cap) for (let c = 0; c < 4; c++) for (let k = 0; k <= C; k++) { const a = ((c + k / C) * PI) / 2, sx = c === 0 || c === 3 ? 1 : -1, sz = c < 2 ? 1 : -1; pos.push(sx * (h - rr) + cos(a) * rr, yy, sz * (h - rr) + sin(a) * rr); }
@@ -359,9 +370,10 @@ function keepsakes(paint) {
   const kg = new THREE.BufferGeometry();
   kg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); kg.setIndex(idx); kg.computeVertexNormals();
   key.add(kg, 0x34bedc).box(0.86, 0.08, 0.86, 0x1b1f45, 0, -0.27, 0, { r: 0.03 });
-  key.box(0.1, 0.03, 0.34, 0xffffff, 0, 0.262, 0, { ry: -0.75, r: 0.014, seg: 1, sx: 0.8 }).parts.pop(); // a plain cap reads better than a mark
   return [bubble, book, brief, cafe, planet, key].map((b) => b.mesh(paint));
 }
+/** Where each one waits on its orbit, chosen so none hides behind the flap. */
+const SEAT = [1.95, 0.46, -0.14, -0.76, -2.62, 2.78];
 /** How each one likes to be held: tilt, spin speed, size. */
 const HOLD = [
   { rx: 0, ry: 0.25, rz: 0.06, s: 1.02 }, { rx: 0.5, ry: -0.2, rz: -0.08, s: 1.0 }, { rx: -0.08, ry: 0.35, rz: -0.12, s: 0.92 },
@@ -393,11 +405,13 @@ function makeSeal() {
 }
 
 /* ---- flight ---- */
-const REST = new THREE.Vector3(0.1, 0.75, 0.2), AHEAD = new THREE.Vector3(0.82, 0.02, -0.66).normalize(), WIND = 1.35;
-const ROUTE = new THREE.CatmullRomCurve3([[0, 0.3, 0], [1.5, 0.12, 0.35], [2.95, -0.25, 1.9], [1.7, -0.5, 3.9], [-0.9, -0.25, 4.0], [-2.75, 0.2, 2.5], [-1.7, 0.6, 1.1]].map((v) => new THREE.Vector3(...v)).concat(REST), false, 'centripetal');
+const REST = new THREE.Vector3(0.05, 0.85, 0.2), AHEAD = new THREE.Vector3(0.9, 0.02, -0.44).normalize(), WIND = 1.35;
+// One wide loop, tipped toward the viewer like a plate on a stand, so the wings are seen from above all the way round.
+const ROUTE = new THREE.CatmullRomCurve3([[0, 0.3, 0], [1.35, 0.5, -0.15], [2.2, 1.55, -1.0], [1.35, 2.75, -2.0], [-0.55, 2.95, -2.2], [-2.05, 1.95, -1.3], [-1.75, 0.95, -0.2]].map((v) => new THREE.Vector3(...v)).concat(REST), false, 'centripetal');
+const FACE = new THREE.Vector3(0, 0.6, 0.8), FACE_REST = new THREE.Vector3(-0.12, 0.7, 0.7);
 ROUTE.arcLengthDivisions = 300;
-const START = ROUTE.points[0];
-const swing = (t, o) => o.set(sin(t * 0.43) * 1.0 + sin(t * 0.21 + 1) * 0.35, sin(t * 0.61 + 0.8) * 0.3, sin(t * 0.33 + 2) * 0.5);
+/** The slow loop it glides at rest. Slow on purpose: edges that creep stay razor sharp. */
+const swing = (t, o) => o.set(sin(t * 0.24) * 0.42, cos(t * 0.24) * 0.28 + sin(t * 0.17) * 0.1, sin(t * 0.2 + 2) * 0.35);
 const along = (p) => { const u = seg(p, ...T.go); return lerp(u, smooth(u), 0.75); };
 const V3 = () => new THREE.Vector3();
 const sw = V3();
@@ -409,8 +423,8 @@ function route(p, t, out) {
 
 /* ---- camera ---- */
 const SHOTS = [
-  [0, -2.4, 2.9, 14.8, 0, 0.95, 0], [0.3, -1.2, 2.7, 13.3, 0, 0.6, 0], [0.45, 0.5, 1.9, 11.4, 0, 0.25, 0], [0.56, 1.1, 3.1, 11.6, 0.1, 0.3, 0],
-  [0.7, 1.3, 3.3, 11.9, 0.2, 0.35, 0], [0.84, -0.6, 2.5, 15.2, 0, 0.5, 0.6], [1, -1.0, 2.7, 10.6, 0.0, 1.2, 0],
+  [0, -2.2, 2.9, 14.9, 0, 1.0, 0], [0.3, -1.2, 2.7, 13.3, 0, 0.6, 0], [0.45, 0.5, 1.9, 11.4, 0, 0.25, 0], [0.56, 1.1, 3.1, 11.6, 0.1, 0.3, 0],
+  [0.7, 1.3, 3.3, 11.9, 0.2, 0.35, 0], [0.85, -0.4, 2.6, 14.4, 0, 1.25, -0.4], [1, -0.9, 2.6, 10.6, 0.0, 1.25, 0],
 ];
 function shot(p, j) {
   let i = 0;
@@ -427,14 +441,15 @@ export default {
   create({ calm }) {
     const group = new THREE.Group();
     const sunAt = new THREE.Vector3(0.245, 0, -1);
+    const calmly = { tall: { value: 0 }, dawn2: { value: 0 } };
     const air = { sun: { value: new THREE.Vector3(0.4, 0, -1) }, dawn: { value: 0 } };
 
     /* ---- sky, always behind everything ---- */
     const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, transparent: true, toneMapped: false, uniforms: { ...air, on: { value: 1 } },
-      vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*50.,1.); gl_Position.z=gl_Position.w*.999999; }',
-      fragmentShader: `varying vec3 d; uniform float on; ${SKY}
-        void main(){ vec3 q=normalize(d); vec3 c=air(q); float s=dot(q,sun); c+=vec3(4.2,2.3,.85)*smoothstep(.99872,.99892,s)*dawn; c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
+      side: THREE.BackSide, depthWrite: false, transparent: true, toneMapped: false, uniforms: { ...air, ...calmly, on: { value: 1 } },
+      vertexShader: 'varying vec3 d, clip; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*50.,1.); gl_Position.z=gl_Position.w*.999999; clip=gl_Position.xyw; }',
+      fragmentShader: `varying vec3 d; uniform float on; ${QUIET} ${SKY}
+        void main(){ vec3 q=normalize(d); vec3 c=air(q)*calmSide(); float s=dot(q,sun); c+=vec3(8.,4.6,1.7)*smoothstep(.99872,.99892,s)*dawn; c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
     }));
     sky.frustumCulled = false;
     sky.renderOrder = 5;
@@ -463,29 +478,31 @@ export default {
     }
     const cg = new THREE.BufferGeometry();
     cg.setAttribute('position', new THREE.BufferAttribute(gp, 3)); cg.setIndex(gi);
-    const cu = { ...air, map: { value: cloudMap() }, roll: { value: new THREE.Vector2() }, drift: { value: 0 }, on: { value: 1 }, shade: { value: new THREE.Vector4(0, 0, 0, 0) } };
+    const cu = { ...air, ...calmly, map: { value: cloudMap() }, roll: { value: new THREE.Vector2() }, drift: { value: 0 }, on: { value: 1 }, shade: { value: new THREE.Vector4(0, 0, 0, 0) } };
     const CLOUD = `uniform sampler2D map; uniform vec2 roll; uniform float drift;
       vec2 ua(vec2 p){ return (p+roll)*.034; } vec2 ub(vec2 p){ p+=roll*1.06+vec2(drift,0.); return vec2(p.x*.0716+p.y*.0402,p.y*.0716-p.x*.0402); }`;
     const clouds = new THREE.Mesh(cg, new THREE.ShaderMaterial({
       toneMapped: false, transparent: true, uniforms: cu,
-      vertexShader: `varying vec3 w; varying vec2 q; varying float hh; ${CLOUD}
+      vertexShader: `varying vec3 w; varying vec2 q; varying float hh; varying vec3 clip; ${CLOUD}
         void main(){ vec3 p=position; q=p.xz; float far=17.-p.z, l=max(0.,log2(far*.02*512.*.034/1.2));
-          float a=textureLod(map,ua(q),l).r, b=textureLod(map,ub(q),l+1.).r; hh=a*.78+b*.3; p.y=hh*3.4-6.1; p.y+=max(0.,1.-far/13.)*-1.1;
-          w=(modelMatrix*vec4(p,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); }`,
-      fragmentShader: `varying vec3 w; varying vec2 q; varying float hh; uniform float on; uniform vec4 shade; ${CLOUD} ${SKY}
+          float a=textureLod(map,ua(q),l).r, b=textureLod(map,ub(q),l+1.).r; hh=a*.84+b*.24; p.y=hh*3.4-6.1; p.y+=max(0.,1.-far/13.)*-1.1;
+          w=(modelMatrix*vec4(p,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); clip=gl_Position.xyw; }`,
+      fragmentShader: `varying vec3 w; varying vec2 q; varying float hh; uniform float on; uniform vec4 shade; ${QUIET} ${CLOUD} ${SKY}
         void main(){
-          vec2 ga=texture2D(map,ua(q)).gb*4.-2., gb=texture2D(map,ub(q)).gb*4.-2.; gb=vec2(gb.x*.0716-gb.y*.0402,gb.x*.0402+gb.y*.0716)/.0821;
-          vec2 g=ga*.62+gb*.26; vec3 n=normalize(vec3(-g.x,1.05,-g.y)), v=cameraPosition-w; float d=length(v); v/=d;
+          vec2 ga=texture2D(map,ua(q),.8).gb*4.-2., gb=texture2D(map,ub(q),1.5).gb*4.-2.; gb=vec2(gb.x*.0716-gb.y*.0402,gb.x*.0402+gb.y*.0716)/.0821;
+          vec2 g=ga*.66+gb*.20; vec3 n=normalize(vec3(-g.x,1.05,-g.y)), v=cameraPosition-w; float d=length(v); v/=d;
           float body=smoothstep(.3,.95,hh), wrap=dot(n,normalize(vec3(-.5,.62,.45)))*.5+.5; wrap*=wrap;
           vec3 night=mix(vec3(.007,.009,.038),vec3(.075,.084,.29),body*.45+.55*wrap*body)+vec3(.085,.11,.30)*wrap*wrap*body;
           vec3 s=normalize(vec3(sun.x,.22,sun.z)); float lit=clamp(dot(n,s)*.62+.42,0.,1.); lit*=lit;
           float near=toward(-v); vec3 day=mix(vec3(.018,.014,.066),mix(vec3(.090,.062,.215),vec3(.20,.080,.215),near),body*.6+wrap*.4*body); day+=vec3(.92,.30,.11)*lit*body*(.10+.95*near);
           float edge=1.-max(dot(n,v),0.); edge*=edge; float at=max(dot(-v,normalize(sun)),0.); at*=at; at*=at;
-          day+=vec3(1.25,.52,.20)*edge*at*body*.85; night+=vec3(.08,.075,.30)*edge*body*.5;
+          day+=vec3(1.25,.52,.20)*edge*at*body*.85; night+=vec3(.08,.075,.30)*edge*body*body*.4;
           vec3 c=mix(night,day,dawn);
+          float hollow=1.-smoothstep(.18,.62,hh); c=mix(c,mix(vec3(.022,.028,.105),mix(vec3(.030,.020,.090),vec3(.26,.085,.150),near),dawn),hollow*smoothstep(8.,34.,d)*.8);
+          float melt=smoothstep(.45,1.,edge)*.8*smoothstep(.42,.72,hh); vec3 mist=mix(vec3(.030,.037,.135),mix(vec3(.045,.028,.115),vec3(.33,.115,.165),near),dawn); c=mix(c,mist,melt); // crowns dissolve into the haze behind, so they look soft
           vec2 k=(q-shade.xy)/shade.z; c*=1.-shade.w*exp(-dot(k,k));
-          vec3 dir=-v; dir.y=max(dir.y,0.)*.5; float f=1.-exp(-d*d*.00030); c=mix(c,air(normalize(dir)),f);
-          gl_FragColor=vec4(c,on); }`,
+          vec3 dir=-v; dir.y=max(dir.y,0.)*.5; float f=1.-exp(-d*d*.00036); c=mix(c,air(normalize(dir)),f);
+          gl_FragColor=vec4(c*calmSide(),on); }`,
     }));
     clouds.frustumCulled = false;
     clouds.renderOrder = 4;
@@ -503,8 +520,8 @@ export default {
           varying vec2 vFlat; varying float vKind; uniform float dawn,shut,folded,inner,spot; uniform vec3 sunV; float thick;
           float line(float d){ return clamp(.5+d/fwidth(d),0.,1.); }
           vec3 stripes(vec3 c,float d,float a){ // airmail edge
-            float w=fwidth(d)+1e-5, band=clamp(.5+(d-.055)/w,0.,1.)*clamp(.5+(.185-d)/w,0.,1.);
-            float u=(a+d*.8)/.46, f=fract(u), e=fwidth(u)+1e-5; float one=clamp(.5+(.13-abs(f-.25))/e,0.,1.), two=clamp(.5+(.13-abs(f-.75))/e,0.,1.);
+            float w=fwidth(d)*1.6+1e-5, band=clamp(.5+(d-.055)/w,0.,1.)*clamp(.5+(.185-d)/w,0.,1.);
+            float u=(a+d*.8)/.46, f=fract(u), e=fwidth(u)*1.6+1e-5; float one=clamp(.5+(.13-abs(f-.25))/e,0.,1.), two=clamp(.5+(.13-abs(f-.75))/e,0.,1.);
             c=mix(c,vec3(.16,.10,.86),one*band); return mix(c,vec3(.045,.50,.72),two*band); }`)
         .replace('#include <color_fragment>', `
           vec2 f=vFlat; vec3 c=vec3(.90,.885,.86); c*=.985+.015*sin(f.x*3.1+sin(f.y*2.3))*sin(f.y*4.1+f.x); thick=1.;
@@ -518,11 +535,13 @@ export default {
           else if(vKind<1.5){ // lining
             c=mix(vec3(.13,.075,.62),vec3(.05,.34,.66),smoothstep(-1.2,1.7,f.y+f.x*.25));
             vec2 g=f/.27; g.x+=.5*mod(floor(g.y),2.); g=fract(g)-.5; float m=.115-length(g); c=mix(c,vec3(.62,.66,1.),clamp(.5+m/(fwidth(g.x)+1e-5),0.,1.)*.75); thick=.35; }
-          float under=smoothstep(-.03,.03,f.x-.11+abs(f.y))*folded; thick*=1.-.5*under;
-          diffuseColor.rgb=c*mix(vec3(1.),vec3(.74,.62,.72),dawn);`)
+          // the last pixel of paper takes a middle tone, so the outline stays smooth while it moves
+          float hem=vKind>2.5&&vKind<3.5?flap:min(to.x,to.y); if(vKind<.5||vKind>2.5) c*=mix(mix(vec3(.55,.57,.72),vec3(.80,.52,.50),dawn),vec3(1.),smoothstep(0.,1.,hem/(fwidth(hem)*1.7+1e-5))); else if(vKind>1.5) c*=mix(vec3(.8,.82,.92),vec3(.86,.62,.58),dawn);
+          float under=smoothstep(-.03,.03,f.x-.11+abs(f.y))*folded; thick*=(1.-.45*under)*mix(1.,mix(.6,1.7,smoothstep(-2.2,1.9,f.x)),folded);
+          diffuseColor.rgb=c*mix(vec3(1.),vec3(.70,.57,.68),dawn);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float back=max(dot(-normal,sunV),0.);
-          totalEmissiveRadiance+=c*vec3(1.,.42,.15)*back*thick*dawn*1.7;
+          totalEmissiveRadiance+=c*vec3(1.,.42,.15)*back*thick*dawn*2.1;
           vec2 h=(vFlat-vec2(spot,-.25))*vec2(.62,.8); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.66,.36)*inner*exp(-dot(h,h)*1.5)*(vKind<1.5&&vKind>.5?1.5:.75);`);
     };
     const sheet = mesh(paper.geometry, stock);
@@ -552,7 +571,7 @@ export default {
       vertexShader: `attribute vec4 seed; attribute float which; uniform float age[7]; uniform vec3 from[7]; uniform float viewH; varying float v; varying vec3 c;
         void main(){ int i=int(which+.5); float a=age[i], k=clamp(a*(1.+seed.w*.5),0.,1.); float e=1.-pow(1.-k,2.5); float g=seed.x*6.283;
           vec3 d=i==6?vec3(cos(g)*(1.1+seed.y),sin(g)*(1.1+seed.y),.35+seed.z*.7):vec3(cos(g)*(.35+seed.y*1.25),1.+seed.z*1.5,sin(g)*.6*seed.y+.25);
-          vec3 p=from[i]+d*e; p.y-=k*k*.8; v=k>0.&&k<1.?pow(1.-k,1.4):0.; c=mix(vec3(1.,.72,.38),vec3(.62,.6,1.),step(.62,seed.w));
+          vec3 p=from[i]+d*(i==6?.38+.62*e:e); p.y-=k*k*.8; v=k>0.&&k<1.?pow(1.-k,1.4):0.; c=mix(vec3(1.,.72,.38),vec3(.62,.6,1.),step(.62,seed.w));
           vec4 m=modelViewMatrix*vec4(p,1.); gl_PointSize=v>0.?(26.+70.*seed.y*seed.y)*viewH/810./-m.z*2.2*(.4+.6*v):0.; gl_Position=projectionMatrix*m; }`,
       fragmentShader: 'varying float v; varying vec3 c; void main(){ float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(c*(1.+1.6*smoothstep(.5,0.,d)),smoothstep(1.,.15,d)*v); }',
     }));
@@ -561,19 +580,23 @@ export default {
     group.add(sparks);
 
     /* ---- ribbon ---- */
-    const NR = 120, rp = new Float32Array((NR + 1) * 6), ru = new Float32Array((NR + 1) * 4), ri = [];
-    for (let i = 0; i <= NR; i++) { ru.set([i / NR, 1, i / NR, -1], i * 4); if (i < NR) { const a = i * 2; ri.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); } }
+    const NR = 110, STRANDS = 3, rp = new Float32Array((NR + 1) * 6 * STRANDS), ru = new Float32Array((NR + 1) * 6 * STRANDS), ri = [];
+    for (let q = 0; q < STRANDS; q++) for (let i = 0; i <= NR; i++) {
+      const a = (q * (NR + 1) + i) * 2;
+      ru.set([i / NR, 1, q, i / NR, -1, q], a * 3);
+      if (i < NR) ri.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+    }
     const rg = new THREE.BufferGeometry(), rAt = new THREE.BufferAttribute(rp, 3).setUsage(THREE.DynamicDrawUsage);
-    rg.setAttribute('position', rAt); rg.setAttribute('uv', new THREE.BufferAttribute(ru, 2)); rg.setIndex(ri);
+    rg.setAttribute('position', rAt); rg.setAttribute('band', new THREE.BufferAttribute(ru, 3)); rg.setIndex(ri);
     const ribbon = new THREE.Mesh(rg, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { t: { value: 0 }, on: { value: 0 }, from: { value: V3() } },
-      vertexShader: 'varying vec2 u; varying float off; uniform vec3 from; void main(){ u=uv; off=distance(position,from); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec2 u; varying float off; uniform float t,on; void main(){
-        vec3 c=mix(vec3(1.,.46,.10),vec3(.86,.12,.30),smoothstep(.12,.4,u.x)); c=mix(c,vec3(.26,.15,.95),smoothstep(.35,.68,u.x)); c=mix(c,vec3(.05,.50,.85),smoothstep(.62,1.,u.x));
-        float e=abs(u.y), core=1.-smoothstep(.0,.9,e), rim=smoothstep(.62,.8,e)*(1.-smoothstep(.86,1.,e));
-        float run=pow(.5+.5*sin(u.x*17.+t*2.2),4.);
-        float a=(.5+core*.3+rim*.4)*smoothstep(1.,.92,e)*smoothstep(1.,.6,u.x)*smoothstep(1.35,2.1,off)*on;
-        gl_FragColor=vec4(c*(.75+.55*run+.35*core)+rim*(.18+.25*run)*vec3(1.,.8,.75),a); }`,
+      vertexShader: 'attribute vec3 band; varying vec3 u; varying float off; uniform vec3 from; void main(){ u=band; off=distance(position,from); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec3 u; varying float off; uniform float t,on; void main(){
+        vec3 c=mix(vec3(1.,.50,.13),vec3(.95,.16,.34),smoothstep(.1,.42,u.x)); c=mix(c,vec3(.36,.22,1.),smoothstep(.38,.7,u.x)); c=mix(c,vec3(.07,.56,.9),smoothstep(.66,1.,u.x));
+        float e=u.y*u.y, core=exp(-e*(u.z>.5?14.:24.)), body=exp(-e*9.), halo=exp(-e*3.)*(1.-e);
+        float run=pow(.5+.5*sin(u.x*15.+t*1.6),3.);
+        float a=min(1.,core*.8+body*.6+halo*.25)*smoothstep(1.,.45,u.x)*smoothstep(2.0,2.7,off)*on*(u.z>.5?.7:1.);
+        gl_FragColor=vec4(mix(c,vec3(1.5,1.2,1.)+c*.5,core*(.45+.4*run)*(1.-u.x*.6)),a); }`,
     }));
     ribbon.frustumCulled = false;
     ribbon.renderOrder = 7;
@@ -584,15 +607,16 @@ export default {
     dawnLight.position.set(22, 5, -44);
     group.add(hearth, dawnLight);
 
-    const touch = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.1, 0.9), new THREE.MeshBasicMaterial());
+    const touch = new THREE.Mesh(new THREE.BoxGeometry(4.6, 3.2, 0.9), new THREE.MeshBasicMaterial());
     touch.visible = false;
     craft.add(touch);
 
     const at = V3(), a0 = V3(), a1 = V3(), f = V3(), up = V3(), sideways = V3(), acc = V3(), X = V3(), Y = V3(), Z = V3(), eye = V3(), prev = V3(), here = V3(), nextAt = V3(), tan = V3(), wide = V3();
     const basis = new THREE.Matrix4(), qFold = new THREE.Quaternion(), qFly = new THREE.Quaternion(), spin = new THREE.Quaternion(), eul = new THREE.Euler();
-    let now = 0, rolled = -99, wantRoll = false, P1 = 0, gone = 0;
+    let rolled = -99, wantRoll = false, P1 = 0, gone = 0;
 
-    function camera(p, out) {
+    function camera(p, out, portrait) {
+      if (portrait !== undefined) calmly.tall.value = portrait ? 1 : 0;
       out.pos.set(shot(p, 1), shot(p, 2), shot(p, 3));
       out.look.set(shot(p, 4), shot(p, 5), shot(p, 6));
       out.fov = 34;
@@ -606,17 +630,17 @@ export default {
       press() { if (P1 > 0.95 && !calm) wantRoll = true; },
       update({ p, t, dt, calm, fly = 0 }) {
         if (calm) t = 14.2;
-        now = t; P1 = p;
+        P1 = p;
         const dawn = smooth(seg(p, ...T.dawn)), rest = smooth(seg(p, ...T.rest)), away = seg(p, ...T.go);
 
         /* sky and clouds */
-        air.dawn.value = dawn;
-        air.sun.value.set(sunAt.x, lerp(-0.12, -0.004, smooth(seg(p, 0.58, 0.97))), sunAt.z).normalize();
+        air.dawn.value = calmly.dawn2.value = dawn;
+        air.sun.value.set(calmly.tall.value ? 0.13 : sunAt.x, lerp(-0.12, -0.004, smooth(seg(p, 0.58, 0.97))), sunAt.z).normalize();
         const on = 1 - smooth(seg(fly, 0.12, 0.7));
         sky.material.uniforms.on.value = cu.on.value = on;
         stars.material.uniforms.t.value = t;
         stars.material.uniforms.on.value = on * (1 - dawn * 0.92);
-        if (!calm) gone += min(dt, 0.05) * lerp(0.28, WIND, rest);
+        if (!calm) gone += min(dt, 0.05) * lerp(0.2, 0.42, rest);
         cu.roll.value.set(AHEAD.x * gone, AHEAD.z * gone);
         cu.drift.value = t * 0.05;
 
@@ -639,13 +663,13 @@ export default {
         pose.gap = lerp(0.045, 0.015, flat);
         pose.th = lerp(0.03, 0.013, flat);
         const fall = shut * shut * (3 - 2 * shut);
-        pose.shut = shut < 1 ? fall * (1 + 0.0) : 1;
+        pose.shut = shut < 1 ? fall : 1;
         pose.curl = -0.95 * sin(PI * shut) * (1 - shut * 0.35) - 0.05 * (1 - smooth(shut)) + (calm ? 0 : sin(t * 0.8) * 0.025 * (1 - smooth(shut)));
         pose.press = hit > 0 ? 0.13 * exp(-hit * 1.3) * cos(hit * 2.6) * (1 - flat) : 0;
         pose.f1 = e1 * PI * 0.985; pose.f2 = e2 * PI * 0.975;
         pose.flat1 = 1 - 0.5 * e2 * e1; pose.flat2 = 1 - 0.35 * eh;
         pose.half = eh * lerp(1.5, 1.36, clamp(spread)); pose.wing = max(0, spread) * 1.24;
-        pose.flex = spread > 0 ? 0.05 + (calm ? 0 : 0.03 * sin(t * 1.15) * rest) + 0.12 * pulse(p, 0.73, 0.8, 0.84, 0.95) : 0;
+        pose.flex = spread > 0 ? 0.05 + (calm ? 0 : 0.03 * sin(t * 0.7) * rest) + 0.12 * pulse(p, 0.73, 0.8, 0.84, 0.95) : 0;
         paper.update();
         pu.shut.value = smooth(shut); pu.folded.value = e2;
         pu.inner.value = light * 0.8 + 0.1 * (1 - smooth(shut)) + pulse(p, 0.3, 0.37, 0.42, 0.52) * 0.45 + pulse(p, 0.6, 0.67, 0.69, 0.75) * 0.35;
@@ -658,7 +682,7 @@ export default {
         craft.position.copy(at);
         craft.position.y += bob - squash * 1.2 - (hit > 0 ? 0.1 * exp(-hit * 1.1) * cos(hit * 2.4) * (1 - flat) : 0) + 0.25 * smooth(seg(p, 0.6, 0.7)) * (1 - smooth(seg(p, 0.74, 0.8)));
         craft.position.x -= windup * 0.4;
-        const s = 0.88 * lerp(1, 0.96, rest);
+        const s = lerp(1, 0.93, smooth(away));
         body.scale.set(s * (1 + squash * 0.35), s * (1 - squash * 0.8), s);
         const tilt = smooth(seg(p, ...T.tilt));
         eul.set(lerp(-0.1 + lean, -0.8, tilt), lerp(0.16, 0.3, tilt) + (calm ? 0 : sin(t * 0.5) * 0.04) * (1 - away), lerp(lean, 0.06, tilt), 'YXZ');
@@ -666,28 +690,25 @@ export default {
         qFold.multiply(spin.setFromAxisAngle(X.set(1, 0, 0), -0.06 * smooth(seg(p, 0.62, 0.71))));
         if (away > 0) {
           // point along the flight, lean into the turn
-          const h = 0.006, w = 1 - rest * 0.98;
-          route(p - h, t, a0); route(p + h, t, a1);
           const c = along(p);
           ROUTE.getTangentAt(clamp(c - 0.03), a0); ROUTE.getTangentAt(clamp(c + 0.03), a1);
           f.copy(a0).add(a1).normalize();
           acc.copy(a1).sub(a0).multiplyScalar(4.2 * (1 - rest));
           swing(t + 0.05, a1); swing(t - 0.05, a0);
-          a1.sub(a0).multiplyScalar(10); // speed of the drift
-          f.lerp(tan.copy(AHEAD).multiplyScalar(WIND * 1.25).add(a1).normalize(), rest).normalize();
-          swing(t + 0.5, a1); swing(t - 0.5, a0); swing(t, X);
-          acc.addScaledVector(a1.add(a0).addScaledVector(X, -2), rest * 3.4);
-          f.y += lerp(0.05, 0.3, rest); f.normalize(); // nose up a little, so the wings show
-          sideways.crossVectors(f, up.set(0, 1, 0)).normalize();
-          const bank = clamp(acc.dot(sideways), -1.05, 1.05) + rest * 0.34;
+          a1.sub(a0).multiplyScalar(9); // speed of the drift
+          f.lerp(tan.copy(AHEAD).multiplyScalar(WIND * 1.25).add(a1).normalize(), rest);
+          f.y += 0.16 * rest; f.normalize(); // nose up a little
           if (wantRoll) { wantRoll = false; if (t - rolled > 1.6) rolled = t; }
           const roll = t - rolled < 1.6 ? inOut(clamp((t - rolled) / 1.6)) * PI * 2 : 0;
-          up.crossVectors(sideways, f).normalize();
-          Z.copy(up).multiplyScalar(cos(bank + roll)).addScaledVector(sideways, sin(bank + roll));
+          const rock = calm ? 0 : sin(t * 0.24 + 0.9) * 0.14 * rest;
+          up.copy(FACE).lerp(FACE_REST, rest).addScaledVector(acc, 0.42);
+          sideways.crossVectors(f, up).normalize();
+          up.crossVectors(sideways, f);
+          Z.copy(up).multiplyScalar(cos(rock + roll)).addScaledVector(sideways, sin(rock + roll));
           Y.crossVectors(Z, f);
           basis.makeBasis(f, Y, Z);
           qFly.setFromRotationMatrix(basis);
-          w; qFold.slerp(qFly, smooth(seg(p, T.go[0], T.go[0] + 0.07)));
+          qFold.slerp(qFly, smooth(seg(p, T.go[0], T.go[0] + 0.07)));
         }
         craft.quaternion.copy(qFold);
         touch.scale.set(1, 1, lerp(1, 1.3, away));
@@ -704,7 +725,7 @@ export default {
           const come = seg(stamp, 0, 0.62), left = 1 - come * come * come;
           seal.position.copy(X).addScaledVector(up, pose.th / 2 + left * 3.4);
           seal.position.x += left * 1.5; seal.position.y += left * 1.7;
-          seal.quaternion.multiply(spin.setFromAxisAngle(a0.set(0.4, 1, 0.3).normalize(), left * 1.5));
+          seal.quaternion.multiply(spin.setFromAxisAngle(a0.set(0.4, 1, 0.3).normalize(), left * 0.9));
           const wax = hit > 0 ? 1 + 0.1 * exp(-hit * 1.6) * cos(hit * 3) : 1.0;
           const k = smooth(clamp(come * 4)) * lerp(1.12, 1, clamp(hit));
           seal.scale.set(k * wax, k * wax, k * lerp(1, 0.8, flat) * (hit > 0 ? 1 - 0.25 * exp(-hit * 1.6) : 1));
@@ -712,25 +733,23 @@ export default {
         sparks.material.uniforms.from.value[6].set(0, TIP * s, 0.5).applyQuaternion(craft.quaternion).add(craft.position);
 
         /* keepsakes in orbit, then in they go */
-        const turn = calm ? 0.35 : t * 0.13 + 0.35;
+        const turn = calm ? 0 : sin(t * 0.21) * 0.17;
         things.forEach((m, i) => {
           const g = seg(p, DROP + i * GAP, DROP + i * GAP + LONG), h = HOLD[i];
           m.visible = g < 0.93;
           if (!m.visible) return;
           // Which one goes next is always the one coming round the front.
-          const come = smooth(clamp(g / 0.62)), a = turn - i * (PI / 3) + come * 2.3 + 0.7, rx = lerp(3.45, 0, come ** 1.4), rz = lerp(2.3, 0, come ** 1.4);
+          const come = smooth(clamp(g / 0.62)), a = turn + SEAT[i] + come * 2.3, rx = lerp(3.6, 0, come ** 1.4), rz = lerp(2.3, 0, come ** 1.4);
           const mouth = (i % 2 ? 1 : -1) * 0.35;
           const drop = seg(g, 0.6, 0.93), y0 = 0.72 - 1.75 * sin(a) + 0.35 * cos(a);
-          m.position.set(cos(a) * rx + mouth * come, lerp(y0, 2.75, come) - 3.4 * drop * drop, sin(a) * rz + 0.14 * come);
+          m.position.set(cos(a) * rx + mouth * come, lerp(y0, 3.0, come) - 3.6 * drop * drop, sin(a) * rz + 0.14 * come + 1.9 * sin(PI * come));
           m.position.y += calm ? 0 : sin(t * 0.7 + i * 2) * 0.06 * (1 - come);
           const small = h.s * lerp(1.18, 0.62, come) * (1 - 0.25 * drop);
           m.scale.set(small * (1 - 0.12 * drop), small * (1 + 0.16 * sin(PI * drop)), small);
           const sway = calm ? 0 : sin(t * 0.55 + i * 1.3) * 0.22;
-          m.rotation.set(h.rx + come * 0.5 * (i % 2 ? 1 : -1), h.ry + sway + come * 5.6, h.rz + come * 0.25);
-          const spin0 = i === 4 && !calm ? t * 0.0 : 0; spin0;
-          sparks.material.uniforms.from.value[i].set(mouth, 1.15, 0.2);
+          m.rotation.set(h.rx + come * 0.5 * (i % 2 ? 1 : -1), h.ry + sway + come * PI * 2, h.rz + come * 0.25);
         });
-        for (let i = 0; i < 6; i++) sparks.material.uniforms.from.value[i].set((i % 2 ? 1 : -1) * 0.3, 1.1, 0.25);
+        for (let i = 0; i < 6; i++) sparks.material.uniforms.from.value[i].set((i % 2 ? 1 : -1) * 0.3, 1.25, 0.25);
         sparks.visible = p > DROP && p < 0.52;
 
         /* light */
@@ -746,28 +765,29 @@ export default {
         ribbon.visible = away > 0.01;
         if (ribbon.visible) {
           camera(p, view); eye.copy(view.pos);
-          const reach = lerp(0.22, 0.004, rest), secs = 5 * rest;
-          const back = 0.95;
+          const reach = lerp(0.21, 0.004, rest), secs = 4.3 * rest;
           const spotAt = (k, out) => {
             route(max(p - k * reach, T.go[0]), t - k * secs, out).addScaledVector(AHEAD, -WIND * k * secs);
-            out.y -= k * k * 1.1 * rest;
+            out.y -= k * k * 1.5 * rest; out.z += k * k * 2.6 * rest; out.x += k * k * 1.1 * rest; // the wind lets it sink and drift toward us
             return out;
           };
-          tan.set(1, 0, 0).applyQuaternion(craft.quaternion);
+          spotAt(0, here); prev.copy(here);
           for (let i = 0; i <= NR; i++) {
             const k = i / NR;
-            if (!i) { spotAt(0, here); prev.copy(here); } else { prev.copy(here); here.copy(nextAt); }
+            if (i) { prev.copy(here); here.copy(nextAt); }
             spotAt(min(1, (i + 1) / NR), nextAt);
             wide.subVectors(nextAt, prev);
             sideways.subVectors(eye, here).cross(wide);
             const len = sideways.length();
-            const w = (0.05 + 0.12 * smooth(clamp(k * 5))) * (0.45 + 0.55 * abs(cos(k * 7 - t * 0.35))) * (1 + k * 0.6) * smooth(clamp((1 - k) * 6));
-            sideways.multiplyScalar(len > 1e-7 ? w / len : 0);
-            // leave from the tail, not from the middle of the wings
-            const tail = (1 - k) ** 14 * back * 0, j = i * 6;
-            a0.copy(here).addScaledVector(tan, -tail);
-            rp[j] = a0.x + sideways.x; rp[j + 1] = a0.y + sideways.y; rp[j + 2] = a0.z + sideways.z;
-            rp[j + 3] = a0.x - sideways.x; rp[j + 4] = a0.y - sideways.y; rp[j + 5] = a0.z - sideways.z;
+            sideways.multiplyScalar(len > 1e-7 ? 1 / len : 0);
+            const taper = (1 - k) ** 0.8;
+            for (let q = 0; q < STRANDS; q++) {
+              // two finer strands wind slowly round the main one
+              const w = (q ? 0.1 : 0.24) * taper, off = q ? sin(k * 8.5 - t * 0.3 + q * 2.4) * (0.05 + 0.2 * k) : sin(k * 5 - t * 0.28) * 0.05 * k, j = (q * (NR + 1) + i) * 6;
+              const x = here.x + sideways.x * off, y = here.y + sideways.y * off, z = here.z + sideways.z * off;
+              rp[j] = x + sideways.x * w; rp[j + 1] = y + sideways.y * w; rp[j + 2] = z + sideways.z * w;
+              rp[j + 3] = x - sideways.x * w; rp[j + 4] = y - sideways.y * w; rp[j + 5] = z - sideways.z * w;
+            }
           }
           rAt.needsUpdate = true;
           ribbon.material.uniforms.t.value = t;
@@ -780,7 +800,6 @@ export default {
         Z.copy(view.pos).sub(view.look).normalize(); X.crossVectors(up.set(0, 1, 0), Z).normalize(); Y.crossVectors(Z, X);
         const q = air.sun.value;
         pu.sunV.value.set(q.dot(X), q.dot(Y) + 0.12, q.dot(Z)).normalize();
-        now;
       },
     };
   },

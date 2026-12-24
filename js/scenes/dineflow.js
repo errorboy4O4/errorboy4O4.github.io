@@ -852,7 +852,7 @@ export default {
         stampArm.rotation.x = -0.75 * Math.sin(clamp(stamp * 1.5) * PI * 0.5) * (1 - smooth(seg(stamp, 0.55, 0.75))) - (calm ? 0 : Math.sin(T * 0.9) * 0.03);
         pop(ask, seg(p, 0.325, 0.339) * (1 - seg(p, 0.373, 0.379)), 1 + (calm ? 0 : Math.sin(T * 4) * 0.015));
         pop(yes, seg(p, 0.377, 0.392) * (1 - seg(p, 0.49, 0.51)));
-        for (const m of [ask, yes]) { m.position.set(-2.34, 1.76 + (calm ? 0 : Math.sin(T * 1.3) * 0.015), -1.55); face(m, s); }
+        for (const m of [ask, yes]) { m.position.set(-2.66, 1.72 + (calm ? 0 : Math.sin(T * 1.3) * 0.015), -1.55); face(m, s); }
         const loop = smooth(seg(p, 0.92, 0.96)) * 0.7;
         toDesk.flow = a1 * 0.7; toCook.flow = a2;
         toDesk.alpha = 1 - smooth(seg(p, 0.44, 0.53)) + loop * 0.6; toCook.alpha = 1 - smooth(seg(p, 0.46, 0.54)) + loop * 0.6;
