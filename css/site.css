@@ -140,6 +140,8 @@ h1 { font-size: clamp(3.4rem, 11vw, 10rem); line-height: 0.9; font-weight: 900; 
 html:not(.gl) #world { background: radial-gradient(ellipse at 75% 40%, #1d2150, var(--night) 60%); }
 /* A canvas whose graphics chip has failed turns white, so it must go; the page paints its own night instead. */
 .flat #world { visibility: hidden; }
+.flat .bar { display: none; }
+.flat .beats li { color: inherit; }
 .flat body { background: radial-gradient(ellipse at 75% 40%, #1d2150, var(--night) 60%) fixed var(--night); }
 html:not(.js) .act, html:not(.js) #skills, .flat .act, .flat #skills { height: auto; }
 html:not(.js) .pin, .flat .pin { position: static; height: auto; padding-block: 90px; }

@@ -111,6 +111,7 @@ const flat = () => {
   tip.classList.remove('on');
   button.hidden = true;
   [intro, caption].forEach((e) => e.removeAttribute('style'));
+  links.forEach((l) => l.removeAttribute('aria-current'));
   heads.forEach((h) => setHead(h, 1));
   measure();
   if (here && here !== acts[0]) here.el.scrollIntoView({ behavior: 'instant' });
