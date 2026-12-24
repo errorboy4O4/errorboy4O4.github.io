@@ -149,11 +149,16 @@ html:not(.js) .caption, .flat .caption { position: static; opacity: 1; margin-to
 html:not(.js) .hero .pin, .flat .hero .pin { flex-direction: column; align-items: flex-start; padding-top: 24vh; }
 
 /* Phones: picture above, words below. */
+/* The refund scene has a bright rail behind the figures. */
+@media (min-width: 901px) and (min-aspect-ratio: 1/1) { #support .panel::before { background: radial-gradient(ellipse 71% 54% at 30% 52%, rgb(8 10 26 / 0.96), rgb(8 10 26 / 0.94) 46%, rgb(8 10 26 / 0.84) 62%, rgb(8 10 26 / 0.42) 80%, rgb(8 10 26 / 0.1) 93%, rgb(8 10 26 / 0)); } }
+
 @media (max-width: 900px), (max-aspect-ratio: 1/1) {
   .panel { width: 100%; }
   .panel > * { max-width: 640px; }
   .pin { align-items: flex-end; padding-bottom: max(64px, env(safe-area-inset-bottom)); }
-  .panel::before { inset: -70px calc(var(--edge) * -1) -90px; background: linear-gradient(rgb(8 10 26 / 0), rgb(8 10 26 / 0.86) 26%, rgb(8 10 26 / 0.95)); }
+  .panel::before { inset: -70px calc(var(--edge) * -1) -90px; background: linear-gradient(rgb(8 10 26 / 0), rgb(8 10 26 / 0.86) 26%, rgb(8 10 26 / 0.94) calc(100% - 110px), rgb(8 10 26 / 0)); }
+  .hero .pin { padding-bottom: 66px; }
+  .top::before { bottom: -34px; background: linear-gradient(rgb(8 10 26 / 0.94), rgb(8 10 26 / 0.84) 55%, rgb(8 10 26 / 0)); }
   h2 { font-size: clamp(1.75rem, 7.4vw, 3rem); }
   .lede { margin-top: 10px; font-size: 1.04rem; line-height: 1.36; }
   .gl .beats { margin-top: 12px; display: grid; }
@@ -186,11 +191,30 @@ html:not(.js) .hero .pin, .flat .hero .pin { flex-direction: column; align-items
   .top nav { flex: 1; justify-content: space-between; }
 }
 
-/* A phone on its side: keep the heading, the current step and the buttons. */
-@media (max-width: 900px) and (max-height: 480px) and (pointer: coarse) {
-  .act .facts, .act .lede { display: none; }
+/* Short phones: tighter words leave more room for the picture. */
+@media (max-width: 480px) and (max-height: 700px) and (orientation: portrait) {
+  h2 { font-size: 1.6rem; }
+  .lede { margin-top: 7px; font-size: 0.96rem; line-height: 1.3; }
+  .gl .beats { margin-top: 9px; }
+  .gl .beats li { font-size: 0.96rem; line-height: 1.3; padding-block: 2px; }
+  .facts { margin-top: 9px; }
+  .facts dd { font-size: 1.3rem; }
+  .facts dt { font-size: 0.8rem; }
+  .links { margin-top: 10px; }
+  .kit { font-size: 0.88rem; line-height: 1.28; gap: 6px; margin-top: 9px; }
+  .pin, .hero .pin { padding-bottom: 60px; }
+}
+
+/* A phone on its side: words on the left, picture on the right. Keep the heading, the current step and the buttons. */
+@media (max-height: 480px) and (orientation: landscape) and (pointer: coarse) {
+  .pin { align-items: center; padding-top: 58px; padding-bottom: 18px; }
+  .act .facts, .act .lede, .gl .act .stack { display: none; }
   .last .lede { display: block; }
-  .kit { font-size: 0.86rem; gap: 4px; margin-top: 8px; }
+  .panel { width: 44vw; }
+  h2 { font-size: 1.8rem; }
+  .last .btn { min-height: 44px; padding-inline: 18px; }
+  .panel::before { inset: -40vh -30% -40vh calc(var(--edge) * -1); background: radial-gradient(ellipse 71% 50% at 28% 50%, rgb(8 10 26 / 0.95), rgb(8 10 26 / 0.9) 38%, rgb(8 10 26 / 0.7) 60%, rgb(8 10 26 / 0.3) 80%, rgb(8 10 26 / 0.07) 93%, rgb(8 10 26 / 0)); }
+  .kit { font-size: 0.82rem; gap: 4px; margin-top: 8px; }
 }
 
 @media (min-width: 901px) and (max-height: 830px) {

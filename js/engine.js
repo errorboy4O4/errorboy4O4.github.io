@@ -139,9 +139,14 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
 
   // Narrow screens see less width, so step the camera back until the subject still fits.
   // Step back on narrow windows so nothing runs off the sides. Centred scenes fill the width, side scenes share it with the words.
+  // On tall screens the subject sits in the gap between the menu and the words; the page measures where the words start.
+  const free = (s) => clamp(((s.words || size.h * 0.48) - 60) / size.h, 0.16, 0.6);
   const back = (s) => {
     const a = camera.aspect;
-    if (a < 1) return clamp(1.02 / a, 1, 1.95);
+    if (a < 1) {
+      const wide = clamp(1.02 / a, 1, 1.95);
+      return s && s.side !== 'center' ? wide * clamp((0.78 / wide / free(s)) ** 0.75, 1, 1.6) : wide;
+    }
     if (s?.side === 'center') return clamp(1.74 / a, 1, 1.75);
     return a >= 1.15 ? clamp(1.98 / a, 1.08, 1.45) : 1;
   };
@@ -202,7 +207,7 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
     const shift = (s) => (s.side === 'right' ? 1 : s.side === 'left' ? -1 : 0);
     const sx = lerp(shift(from), shift(to), e);
     const w = size.w, h = size.h;
-    const lift = (s) => (s.side === 'center' ? 0.1 : 0.21);
+    const lift = (s) => (s.side === 'center' ? 0.1 : clamp(0.5 - 60 / h - free(s) / 2, 0.14, 0.36));
     const ox = camera.aspect >= 1 ? -sx * w * 0.215 : 0;
     const oy = camera.aspect >= 1 ? 0 : h * lerp(lift(from), lift(to), e);
 

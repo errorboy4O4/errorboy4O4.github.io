@@ -335,7 +335,7 @@ export default {
     d.add(mesh(slab(0.42, 0.1), new THREE.MeshStandardMaterial({ color: 0x2b2f66, roughness: 0.42, metalness: 0.1 }), { at: [0, -0.63, 0], shadow: false }));
     d.children.at(-1).renderOrder = 5;
     const plaque = label('DineFlow', { h: 0.52, color: '#ffdca6', weight: 750, px: 260, at: [-2.75, -0.41, Z + 0.112] });
-    plaque.material.color.setScalar(1.05);
+    plaque.material.color.setScalar(1.05); plaque.name = 'plaque';
     d.add(plaque);
 
     /* ---- the room ---- */
@@ -777,6 +777,7 @@ export default {
     /* ---- per frame ---- */
     const v = new THREE.Vector3(), w = new THREE.Vector3();
     let tall = false;
+    const frontSign = group.getObjectByName('plaque');
     const pop = (o, k, size = 1) => { o.visible = k > 0.01; if (o.visible) o.scale.setScalar(size * outBack(clamp(k), 1.9)); };
     const arc = (out, a, b, k, up) => out.set(lerp(a[0], b[0], k), lerp(a[1], b[1], k) + Math.sin(k * PI) * up, lerp(a[2], b[2], k));
     const tray = [0, 0, 0], tableSpot = [0.2, 0.655, 1.2];
@@ -787,6 +788,8 @@ export default {
         p = clamp(p);
         const s = aim(p), T = calm ? 1.1 : t;
         motes.tick(T); city.u.t.value = T;
+        const sign = tall ? smooth(seg(p, 0.24, 0.16)) : 1; // on phones the close-up would cut it in half beside the heading
+        frontSign.visible = sign > 0.01; frontSign.material.opacity = sign;
 
         /* 1: roof, front and side lift away one after another; lamps come on */
         const off = (o, a, b, turn) => {

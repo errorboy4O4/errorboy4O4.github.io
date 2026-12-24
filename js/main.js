@@ -26,7 +26,7 @@ const heads = $$('.act h2, .more h2').map((h) => {
     h.append(...(i ? [' ', o] : [o]));
     return [s];
   });
-  return { h, words, shown: -1 };
+  return { h, words, shown: -1, act: h.closest('.act') };
 });
 function setHead(head, k) {
   if (Math.abs(head.shown - k) < 0.002) return;
@@ -48,6 +48,7 @@ function measure() {
   // Words taller than the window (a zoomed-in browser, a very low window) scroll through first and are pinned by their end.
   for (const a of acts) a.pin.style.top = `${Math.min(0, vh - a.pin.offsetHeight)}px`;
   for (const a of acts) { a.top = a.el.offsetTop; a.height = a.el.offsetHeight; }
+  if (engine) acts.forEach((a, i) => { engine.scenes[i].words = a.panel.getBoundingClientRect().top - a.pin.getBoundingClientRect().top; });
 }
 
 const bar = $('.bar i');
@@ -88,7 +89,9 @@ function words(at, y) {
   for (const head of heads) {
     const r = head.h.getBoundingClientRect();
     if (r.top > vh * 1.1 || r.bottom < -80) { if (r.top > vh) setHead(head, 0); continue; }
-    setHead(head, clamp((vh * 0.96 - r.top) / (vh * 0.34)));
+    // Words low on a tall screen never climb far: they are done by the time their section fills the window.
+    const pinned = head.act ? 1 - head.act.getBoundingClientRect().top / (vh * 0.5) : 0;
+    setHead(head, clamp(Math.max((vh * 0.96 - r.top) / (vh * 0.34), pinned)));
   }
   // Plain text scrolls under the menu only in the solid section, so the menu gets a solid back there.
   const m = more.getBoundingClientRect();
