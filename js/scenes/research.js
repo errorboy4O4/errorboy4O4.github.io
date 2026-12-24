@@ -286,7 +286,7 @@ export default {
   create() {
     const group = new THREE.Group();
     const ground = stage(17, 0x10142e, { grid: 1.4 });
-    lean(ground.material);
+    lean(ground.material, true);
     group.add(ground);
     const haze = new THREE.Mesh(new THREE.PlaneGeometry(34, 20), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, fog: false, blending: THREE.AdditiveBlending,

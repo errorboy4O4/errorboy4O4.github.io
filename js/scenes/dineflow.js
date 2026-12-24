@@ -27,7 +27,7 @@ class Batch {
     return this.add(r ? new THREE.RoundedBoxGeometry(w, h, d, o.seg ?? 1, Math.min(r, w / 2.01, h / 2.01, d / 2.01)) : new THREE.BoxGeometry(w, h, d), color, x, y, z, o);
   }
   tube(r0, r1, h, color, x, y, z, o = {}) { return this.add(new THREE.CylinderGeometry(r0, r1, h, o.n ?? 16), color, x, y, z, o); }
-  ball(r, color, x, y, z, o = {}) { return this.add(new THREE.SphereGeometry(r, o.n ?? 16, o.m ?? 12), color, x, y, z, o); }
+  ball(r, color, x, y, z, o = {}) { return this.add(new THREE.SphereGeometry(r, o.n ?? 12, o.m ?? 8), color, x, y, z, o); }
   /** Rounded stick between two points. */
   stick(a, b, r, color) {
     const d = new THREE.Vector3(...b).sub(new THREE.Vector3(...a)), len = d.length();
@@ -219,7 +219,7 @@ function puffs(count, vertex, fragment, uniforms = {}, blending = THREE.Additive
 
 const TABLES = [{ x: 0.2, z: 0.95, r: 0.52 }, { x: -2.45, z: 0.8, r: 0.46 }, { x: 2.65, z: 0.95, r: 0.46 }];
 const LAMPS = [
-  { x: 0.2, y: 3.3, z: 0.8, on: 0.098, s: 1 }, { x: -2.45, y: 3.2, z: 0.75, on: 0.11, s: 1 }, { x: 2.65, y: 1.03, z: 0.95, on: 0.122, s: 0.62 },
+  { x: 0.2, y: 3.55, z: 0.8, on: 0.098, s: 1 }, { x: -2.45, y: 3.2, z: 0.75, on: 0.11, s: 1 }, { x: 2.65, y: 1.03, z: 0.95, on: 0.122, s: 0.62 },
   { x: -3.0, y: 2.42, z: -1.3, on: 0.134, s: 0.8 }, { x: 0.95, y: 2.62, z: -1.35, on: 0.146, s: 0.8 }, { x: 2.65, y: 2.62, z: -1.35, on: 0.154, s: 0.8 },
 ];
 const QR = [0.46, 0.64, 0.74];
@@ -432,7 +432,7 @@ export default {
     /* ---- jars ---- */
     const stock = [0xd9a441, 0xb5442e, 0x5f9a4c, 0xe8dcc0, 0x8a4a2a, 0xe0b23c, 0x7d8f3a, 0xc9743a];
     const jarAt = (i) => [0.62 + (i % 8) * 0.29, i < 8 ? 1.33 : 1.81, -2.4];
-    const jars = many(lathe([[0, 0], [0.095, 0], [0.1, 0.02], [0.1, 0.19], [0.075, 0.23], [0, 0.23]], 16), new THREE.MeshStandardMaterial({ roughness: 0.16 }), 16, { colors: true, shadow: false });
+    const jars = many(lathe([[0, 0], [0.095, 0], [0.1, 0.02], [0.1, 0.19], [0.075, 0.23], [0, 0.23]], 14), new THREE.MeshStandardMaterial({ roughness: 0.16 }), 16, { colors: true, shadow: false });
     const lids = many(new THREE.CylinderGeometry(0.085, 0.085, 0.05, 16), new THREE.MeshStandardMaterial({ color: C.brass, roughness: 0.3, metalness: 0.8 }), 16, { shadow: false });
     const PICK = [3, 5, 7];
     const halo = many(new THREE.PlaneGeometry(0.75, 0.75), new THREE.ShaderMaterial({
@@ -615,10 +615,10 @@ export default {
 
     /* faces: every eye, brow and laughing mouth is one of three instanced shapes */
     const N = cast.length, still1 = { shadow: false };
-    const eyes = many(new Batch().ball(1, 0x1d1220, 0, 0, 0, { n: 14, m: 10, sx: 0.0255, sy: 0.034, sz: 0.011 }).ball(0.0085, 0xffffff, 0.008, 0.013, 0.0095, { n: 8, m: 6, sz: 0.004 }).parts.reduce((a, b) => THREE.mergeGeometries([a, b])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), N * 2, still1);
-    const arcs = many(new THREE.TorusGeometry(0.028, 0.0078, 6, 12, 2.5).rotateZ(PI / 2 - 1.25), new THREE.MeshStandardMaterial({ color: 0x1d1220, roughness: 0.5 }), N * 2, still1);
+    const eyes = many(new Batch().ball(1, 0x1d1220, 0, 0, 0, { n: 12, m: 7, sx: 0.0255, sy: 0.034, sz: 0.011 }).ball(0.0085, 0xffffff, 0.008, 0.013, 0.0095, { n: 7, m: 5, sz: 0.004 }).parts.reduce((a, b) => THREE.mergeGeometries([a, b])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), N * 2, still1);
+    const arcs = many(new THREE.TorusGeometry(0.028, 0.0078, 5, 10, 2.5).rotateZ(PI / 2 - 1.25), new THREE.MeshStandardMaterial({ color: 0x1d1220, roughness: 0.5 }), N * 2, still1);
     const brows = many(new THREE.TorusGeometry(0.06, 0.0092, 6, 8, 0.95).rotateZ(PI / 2 - 0.475).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ roughness: 0.7 }), N * 2, { shadow: false, colors: true });
-    const laugh = many(wrap(new Batch().add(new THREE.SphereGeometry(1, 16, 6, 0, PI * 2, PI / 2, PI / 2), 0x5a1620, 0, 0, 0, { sx: 0.047, sy: 0.05, sz: 0.007 }).ball(1, 0xe06a6a, 0, -0.034, 0.004, { n: 10, m: 6, sx: 0.024, sy: 0.013, sz: 0.006 }).box(0.074, 0.012, 0.006, 0xffffff, 0, -0.007, 0.0045, { r: 0 }).parts.reduce((a, b) => THREE.mergeGeometries([a, b]))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), N, still1);
+    const laugh = many(wrap(new Batch().add(new THREE.SphereGeometry(1, 16, 6, 0, PI * 2, PI / 2, PI / 2), 0x6e1322, 0, 0, 0, { sx: 0.047, sy: 0.05, sz: 0.007 }).ball(1, 0xe8737a, 0, -0.031, 0.006, { n: 10, m: 6, sx: 0.024, sy: 0.013, sz: 0.006 }).add(new THREE.BoxGeometry(0.076, 0.014, 0.006, 6), 0xffffff, 0, -0.0075, 0.0075).parts.reduce((a, b) => THREE.mergeGeometries([a, b]))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), N, still1);
     const shoes = many(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3a2018, roughness: 0.35 }), 2);
     // Shadows come from plain shapes tucked inside the figures, at a tenth of the cost.
     const cores = many(new THREE.SphereGeometry(1, 12, 8), TOY_PLAIN, N * 2);
@@ -653,7 +653,7 @@ export default {
           place(brows, j, s * 0.38, 0.3 + c.raise * 0.09, HR * 1.0, 1, 1, -s * 0.1);
         }
         const m = c.laugh ?? 0;
-        if (m > 0.02) place(laugh, c.i, 0, -0.24, HR * 1.035, 0.85 + 0.45 * m, 1.3 * m); else laugh.setMatrixAt(c.i, NONE);
+        if (m > 0.02) place(laugh, c.i, 0, -0.24, HR * 1.04, 0.85 + 0.45 * m, 1.3 * m); else laugh.setMatrixAt(c.i, NONE);
       }
       cores.done(); eyes.done(); arcs.done(); brows.done(); laugh.done();
     }
@@ -677,7 +677,7 @@ export default {
     const MIX = [2.3, 1.72, -0.85], PASS = [2.3, 0.73, -0.98];
     const things = [
       (() => { const b = new Batch(), r = random(3); for (let i = 0; i < 26; i++) b.add(new THREE.CapsuleGeometry(0.018, 0.06, 2, 6), i % 5 ? 0xfff6e2 : 0xf1c45a, (r() - 0.5) * 0.2, (r() - 0.5) * 0.17, (r() - 0.5) * 0.2, { rx: r() * 3, rz: r() * 3 }); return b; })(),
-      (() => { const b = new Batch().ball(0.13, 0xc93a3a, 0, 0, 0, { sy: 0.85, n: 20 }); for (let i = 0; i < 5; i++) b.ball(1, C.leaf, Math.sin(i * 1.257) * 0.045, 0.11, Math.cos(i * 1.257) * 0.045, { n: 8, m: 5, sx: 0.02, sy: 0.012, sz: 0.05, ry: i * 1.257 }); return b; })(),
+      (() => { const b = new Batch().ball(0.13, 0xc93a3a, 0, 0, 0, { sy: 0.85, n: 20, m: 12 }); for (let i = 0; i < 5; i++) b.ball(1, C.leaf, Math.sin(i * 1.257) * 0.045, 0.11, Math.cos(i * 1.257) * 0.045, { n: 8, m: 5, sx: 0.02, sy: 0.012, sz: 0.05, ry: i * 1.257 }); return b; })(),
       (() => { const b = new Batch(); for (let i = 0; i < 7; i++) b.ball(1, i % 2 ? 0x59a34f : 0x7cc25f, Math.sin(i * 0.9) * 0.08, 0.05 + (i % 3) * 0.025, Math.cos(i * 0.9) * 0.08, { n: 10, m: 6, sx: 0.045, sy: 0.02, sz: 0.085, ry: i * 0.9, rx: -0.5 }); return b.stick([0, -0.13, 0], [0, 0.05, 0], 0.013, C.leaf); })(),
     ].map((b) => quiet(b.mesh(TOY)));
     const dish = new THREE.Group();
@@ -830,7 +830,7 @@ export default {
         if (scan.visible) {
           const y = 0.27 + 0.2 * Math.cos(seg(p, 0.25, 0.296) * PI * 3 + (calm ? 0 : Math.sin(T * 3) * 0.3));
           scan.position.set(QR[0], QR[1] + y, QR[2] + 0.05 - (y - 0.27) * 0.14);
-          ray.geometry.attributes.position.setXYZ(0, 0.02, 1.08, 0.93);
+          ray.geometry.attributes.position.setXYZ(0, -0.11, 1.12, 1.13);
           ray.geometry.attributes.position.setXYZ(1, QR[0] - 0.24, QR[1] + y, scan.position.z);
           ray.geometry.attributes.position.setXYZ(2, QR[0] + 0.24, QR[1] + y, scan.position.z);
           ray.geometry.attributes.position.needsUpdate = true;

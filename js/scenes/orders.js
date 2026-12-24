@@ -125,12 +125,12 @@ function layouts() {
   const lon = (j) => (j * 0.61803398875) % 1;
   const byLon = order(slots, (j) => (Math.floor(lon(j) * 20) + (lat(j) + 1) * 0.499) / 20);
   const byColumn = order(people, (i) => column[i]);
-  const height = new Float32Array(N);
+  const height = new Float32Array(N), rough = random(3);
   byColumn.forEach((i, n) => {
     const j = byLon[n];
     const y = lat(j), a = lon(j) * 6.2832, q = Math.sqrt(1 - y * y), x = q * Math.cos(a), z = q * Math.sin(a);
     const band = Math.sin(y * 9 + Math.sin(a * 2 + y * 4) * 1.1 + Math.sin(a * 3 - y * 6) * 0.6);
-    const R = 2.3;
+    const R = 2.3 + (rough() - 0.5) * 0.03; // a hair of depth, so neighbours overlap at random and no seams show
     a3.set([x * R, y * R, z * R, column[i] * 0.78 + (y * 0.5 + 0.5) * 0.2 + r() * 0.02], i * 4);
     face(n3, i, x, y, z, kind[i]);
     c.copy(indigo).lerp(violet, smooth(seg(band, -0.9, 0.35))).lerp(cyan, smooth(seg(band, 0.3, 1)) * 0.8);
@@ -253,8 +253,8 @@ void main(){
   float k=max(dot(n,vec3(-.4915,.6390,.5898)),0.);
   float s=max(dot(n,vec3(-.3480,.4971,.7954)),0.); s*=s; s*=s; float wide=s*s; s=wide*wide; s*=s; s*=mix(1.,s*s,near); // to the 32nd, or the 96th up close
   float edge=1.-n.z; edge*=edge;
-  vec3 bead=vC*(.17+mix(1.3,1.04,near)*k+.12*wide)+vec3(.95,.97,1.)*s*mix(.16,.72,near)
-    +(vec3(.2,.7,.9)*max(n.x*.75-n.y*.35,0.)+vec3(.42,.32,1.)*max(-n.x*.6-n.y*.7,0.))*edge*.42*near;
+  vec3 bead=vC*(.16+mix(1.32,1.05,smoothstep(3.,8.,vPx))*k+.1*wide)+vec3(.95,.97,1.)*s*mix(.16,.72,near)
+    +(vec3(.2,.7,.9)*max(n.x*.75-n.y*.35,0.)+vec3(.42,.32,1.)*max(-n.x*.6-n.y*.7,0.))*edge*.45*smoothstep(12.,30.,vPx);
   gl_FragColor=vec4(mix(vC,bead,round_),1.);
 }`;
 

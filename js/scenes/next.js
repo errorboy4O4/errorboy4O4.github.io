@@ -9,7 +9,7 @@ const { PI, sin, cos, abs, sqrt, min, max, exp, hypot } = Math;
 /* ---- when things happen ---- */
 const DROP = 0.015, GAP = 0.043, LONG = 0.1; // six keepsakes, one after another
 const lands = (i) => DROP + i * GAP + LONG * 0.8;
-const T = { flap: [0.29, 0.385], seal: [0.365, 0.435], flat: [0.41, 0.465], tilt: [0.44, 0.56], f1: [0.455, 0.55], f2: [0.53, 0.625], half: [0.605, 0.69], wing: [0.665, 0.735], go: [0.735, 0.98], rest: [0.86, 0.985], dawn: [0.5, 0.95] };
+const T = { flap: [0.29, 0.385], seal: [0.365, 0.435], flat: [0.41, 0.465], tilt: [0.44, 0.56], f1: [0.455, 0.55], f2: [0.53, 0.625], half: [0.605, 0.69], wing: [0.665, 0.735], go: [0.735, 0.98], rest: [0.87, 0.99], dawn: [0.5, 0.95] };
 
 /* ---- the sheet ---- */
 const HX = 2.3, HY = 1.55, TIP = -0.66; // half size, and how far down the flap reaches
@@ -398,7 +398,7 @@ const ROUTE = new THREE.CatmullRomCurve3([[0, 0.3, 0], [1.5, 0.12, 0.35], [2.95,
 ROUTE.arcLengthDivisions = 300;
 const START = ROUTE.points[0];
 const swing = (t, o) => o.set(sin(t * 0.43) * 1.0 + sin(t * 0.21 + 1) * 0.35, sin(t * 0.61 + 0.8) * 0.3, sin(t * 0.33 + 2) * 0.5);
-const along = (p) => { const u = seg(p, ...T.go); return u * u * (1.55 - 0.55 * u) * (1 - 0) ; };
+const along = (p) => { const u = seg(p, ...T.go); return lerp(u, smooth(u), 0.75); };
 const V3 = () => new THREE.Vector3();
 const sw = V3();
 /** Where the plane is at scroll p and time t. */
@@ -434,7 +434,7 @@ export default {
       side: THREE.BackSide, depthWrite: false, transparent: true, toneMapped: false, uniforms: { ...air, on: { value: 1 } },
       vertexShader: 'varying vec3 d; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*50.,1.); gl_Position.z=gl_Position.w*.999999; }',
       fragmentShader: `varying vec3 d; uniform float on; ${SKY}
-        void main(){ vec3 q=normalize(d); vec3 c=air(q); float s=dot(q,sun); c+=vec3(2.6,1.5,.62)*smoothstep(.99872,.99892,s)*dawn; c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
+        void main(){ vec3 q=normalize(d); vec3 c=air(q); float s=dot(q,sun); c+=vec3(4.2,2.3,.85)*smoothstep(.99872,.99892,s)*dawn; c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
     }));
     sky.frustumCulled = false;
     sky.renderOrder = 5;
@@ -519,10 +519,10 @@ export default {
             c=mix(vec3(.13,.075,.62),vec3(.05,.34,.66),smoothstep(-1.2,1.7,f.y+f.x*.25));
             vec2 g=f/.27; g.x+=.5*mod(floor(g.y),2.); g=fract(g)-.5; float m=.115-length(g); c=mix(c,vec3(.62,.66,1.),clamp(.5+m/(fwidth(g.x)+1e-5),0.,1.)*.75); thick=.35; }
           float under=smoothstep(-.03,.03,f.x-.11+abs(f.y))*folded; thick*=1.-.5*under;
-          diffuseColor.rgb=c;`)
+          diffuseColor.rgb=c*mix(vec3(1.),vec3(.74,.62,.72),dawn);`)
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           float back=max(dot(-normal,sunV),0.);
-          totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.47,.2)*back*thick*dawn*1.25;
+          totalEmissiveRadiance+=c*vec3(1.,.42,.15)*back*thick*dawn*1.7;
           vec2 h=(vFlat-vec2(spot,-.25))*vec2(.62,.8); totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.66,.36)*inner*exp(-dot(h,h)*1.5)*(vKind<1.5&&vKind>.5?1.5:.75);`);
     };
     const sheet = mesh(paper.geometry, stock);
@@ -566,14 +566,14 @@ export default {
     const rg = new THREE.BufferGeometry(), rAt = new THREE.BufferAttribute(rp, 3).setUsage(THREE.DynamicDrawUsage);
     rg.setAttribute('position', rAt); rg.setAttribute('uv', new THREE.BufferAttribute(ru, 2)); rg.setIndex(ri);
     const ribbon = new THREE.Mesh(rg, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { t: { value: 0 }, on: { value: 0 } },
-      vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-      fragmentShader: `varying vec2 u; uniform float t,on; void main(){
-        vec3 c=mix(vec3(1.25,.62,.24),vec3(.85,.22,.46),smoothstep(0.,.3,u.x)); c=mix(c,vec3(.38,.26,1.15),smoothstep(.22,.6,u.x)); c=mix(c,vec3(.10,.62,.95),smoothstep(.55,1.,u.x));
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, uniforms: { t: { value: 0 }, on: { value: 0 }, from: { value: V3() } },
+      vertexShader: 'varying vec2 u; varying float off; uniform vec3 from; void main(){ u=uv; off=distance(position,from); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+      fragmentShader: `varying vec2 u; varying float off; uniform float t,on; void main(){
+        vec3 c=mix(vec3(1.,.46,.10),vec3(.86,.12,.30),smoothstep(.12,.4,u.x)); c=mix(c,vec3(.26,.15,.95),smoothstep(.35,.68,u.x)); c=mix(c,vec3(.05,.50,.85),smoothstep(.62,1.,u.x));
         float e=abs(u.y), core=1.-smoothstep(.0,.9,e), rim=smoothstep(.62,.8,e)*(1.-smoothstep(.86,1.,e));
         float run=pow(.5+.5*sin(u.x*17.+t*2.2),4.);
-        float a=(core*.62+rim*.9)*smoothstep(1.,.55,u.x)*smoothstep(0.,.03,u.x)*on;
-        gl_FragColor=vec4(c*(1.1+.9*run+rim*.6),a); }`,
+        float a=(.5+core*.3+rim*.4)*smoothstep(1.,.92,e)*smoothstep(1.,.6,u.x)*smoothstep(1.35,2.1,off)*on;
+        gl_FragColor=vec4(c*(.75+.55*run+.35*core)+rim*(.18+.25*run)*vec3(1.,.8,.75),a); }`,
     }));
     ribbon.frustumCulled = false;
     ribbon.renderOrder = 7;
@@ -611,7 +611,7 @@ export default {
 
         /* sky and clouds */
         air.dawn.value = dawn;
-        air.sun.value.set(sunAt.x, lerp(-0.12, 0.022, smooth(seg(p, 0.58, 1))), sunAt.z).normalize();
+        air.sun.value.set(sunAt.x, lerp(-0.12, -0.004, smooth(seg(p, 0.58, 0.97))), sunAt.z).normalize();
         const on = 1 - smooth(seg(fly, 0.12, 0.7));
         sky.material.uniforms.on.value = cu.on.value = on;
         stars.material.uniforms.t.value = t;
@@ -761,7 +761,7 @@ export default {
             wide.subVectors(nextAt, prev);
             sideways.subVectors(eye, here).cross(wide);
             const len = sideways.length();
-            const w = (0.05 + 0.12 * smooth(clamp(k * 5))) * (0.45 + 0.55 * abs(cos(k * 7 - t * 0.35))) * (1 + k * 0.6);
+            const w = (0.05 + 0.12 * smooth(clamp(k * 5))) * (0.45 + 0.55 * abs(cos(k * 7 - t * 0.35))) * (1 + k * 0.6) * smooth(clamp((1 - k) * 6));
             sideways.multiplyScalar(len > 1e-7 ? w / len : 0);
             // leave from the tail, not from the middle of the wings
             const tail = (1 - k) ** 14 * back * 0, j = i * 6;
@@ -771,6 +771,7 @@ export default {
           }
           rAt.needsUpdate = true;
           ribbon.material.uniforms.t.value = t;
+          ribbon.material.uniforms.from.value.copy(craft.position);
           ribbon.material.uniforms.on.value = smooth(seg(away, 0.02, 0.15));
         }
 

@@ -12,7 +12,7 @@ const WEEKS = Math.ceil(year.days.length / 7);
 const HIGH = Math.max(...year.days);
 const dayAt = (i) => new Date(Date.parse(year.from) + i * 864e5);
 const DEEP = 1.5; // the name stands this far in front of the year
-const FORGE = [1.2, 0.72]; // when the light starts to run through the cubes, and how long it takes
+const FORGE = [1.27, 0.68]; // when the light starts to run through the cubes, and how long it takes
 
 /* ---- shapes ---- */
 
@@ -149,8 +149,8 @@ const TOWER_PLACE = `float tall = length(instanceMatrix[1].xyz);
 const SKY = `precision highp float; varying vec2 u; uniform float t, power;
 float veil(vec2 p, float h, float s){ float d = p.y - h; return d < 0. ? exp(d * 34.) : exp(-d * s); }
 void main(){
-  vec2 p = u; float x = p.x * 6.283;
-  float low = exp(-p.y * 9.), side = smoothstep(.2, .85, p.x);
+  vec2 p = vec2(u.x, u.y * 1.4 - .4); float x = p.x * 6.283; // the horizon lies at p.y = 0
+  float low = p.y > 0. ? exp(-p.y * 9.) : exp(p.y * 14.), side = smoothstep(.2, .85, p.x);
   vec3 c = mix(vec3(.10,.075,.42), vec3(.02,.24,.36), side) * low * .42;
   float h1 = .20 + .045 * sin(x * 1.3 + t * .06) + .02 * sin(x * 3.1 - t * .09);
   float h2 = .27 + .05 * sin(x * .9 - t * .05 + 2.) + .018 * sin(x * 4.3 + t * .07);
@@ -198,11 +198,11 @@ export default {
     };
 
     /* sky and floor */
-    const sky = new THREE.Mesh(new THREE.PlaneGeometry(92, 25), new THREE.ShaderMaterial({
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(92, 35), new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: U.clock, power: { value: 1 } },
       vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: SKY,
     }));
-    sky.position.set(0, 11.2, -25);
+    sky.position.set(0, 7.2, -25);
     sky.renderOrder = -5;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(27, 48), new THREE.ShaderMaterial({
       transparent: true,
@@ -481,7 +481,7 @@ export default {
           bits.forEach((b, j) => {
             const l = letters[b.k];
             SPOT.set(b.x, b.y, 0.05).applyMatrix4(l.m.matrix);
-            const e = clamp((age - (b.way > 0 ? 1 - b.k / 10 : b.k / 10) * 0.3 - b.late * 0.24) / 0.95);
+            const e = clamp((age - (b.way > 0 ? 1 - b.k / 10 : b.k / 10) * 0.26 - b.late * 0.18) / 0.9);
             const k = (1 - e) ** 2.1;
             const R = k * (2.5 + b.r * 0.8), a = b.a + (b.way > 0 ? Math.PI : 0) + k * 3.4 + SPOT.x * 0.62;
             const done = seg(front - SPOT.x, 0, 0.9);
@@ -520,9 +520,10 @@ export default {
           return;
         }
         // Street level, then up until the city reads as the contribution graph it is.
-        out.pos.set(lerp(-1.2, 0.2, e) - settle * 2.5, lerp(1.75, 13.5, e) - settle * 1.1, lerp(15.3, 10.5, e) + settle * 2.2);
-        out.look.set(lerp(0, 0.2, e), lerp(0.35, 0, e), lerp(0, 1.2, e));
-        out.fov = lerp(38, 42, e);
+        const pan = Math.sin(e * Math.PI) * 0.9 + 0.12; // keeps the tall towers of the last weeks in the picture on the way up
+        out.pos.set(lerp(-1.2, 0.2, e) + pan - settle * 2.5, lerp(1.75, 13.5, e) - settle * 1.1, lerp(15.3, 10.5, e) + settle * 2.2);
+        out.look.set(lerp(0, 0.2, e) + pan, lerp(0.35, 0, e), lerp(0, 1.2, e));
+        out.fov = lerp(39.2, 42.5, e);
       },
     };
   },
