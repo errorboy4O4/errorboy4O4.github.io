@@ -1,5 +1,5 @@
 // Teacher AI Platform: a textbook opens, its pages fly through ten rings of light, every sentence is traced back, three booklets snap shut.
-import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, gloss, clay, metal, many, roundedBox, mesh, box, label, wire, stage, dust, random } from '../kit.js';
+import { THREE, P, clamp, lerp, damp, seg, smooth, inOut, outBack, outExpo, pulse, clay, metal, many, roundedBox, mesh, box, label, wire, dust, random } from '../kit.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const PI = Math.PI;
@@ -29,7 +29,7 @@ function canvasMap(w, h, draw) {
   draw(c.getContext('2d'), w, h);
   const m = new THREE.CanvasTexture(c);
   m.colorSpace = THREE.SRGBColorSpace;
-  m.anisotropy = 8;
+  m.anisotropy = 16;
   return m;
 }
 const bar = (c, x, y, w, h, color, r = h / 2) => { c.fillStyle = color; c.beginPath(); c.roundRect(x, y, w, h, r); c.fill(); };
@@ -76,19 +76,26 @@ function stoma(c, x, y, r, turn) {
 /** The five source lines the check looks for, as fractions of the left page: y, width. */
 const SOURCE = [[0.33, 0.7], [0.45, 0.74], [0.57, 0.66], [0.69, 0.72], [0.81, 0.6]];
 
+/** Clean paper, a little darker where it dips into the gutter (at = 0 left, 1 right). */
+function sheetPaint(c, W, H, at) {
+  c.fillStyle = '#eceefa'; c.fillRect(0, 0, W, H);
+  const g = c.createLinearGradient(at ? W : 0, 0, at ? W * 0.8 : W * 0.2, 0);
+  g.addColorStop(0, 'rgba(70,74,140,.34)'); g.addColorStop(0.35, 'rgba(70,74,140,.1)'); g.addColorStop(1, 'rgba(70,74,140,0)');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+}
 function drawLeft(c, W, H) {
-  c.fillStyle = '#e9ebf7'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#2b2f5c'; c.font = `750 ${W * 0.15}px "Mona Sans", "Segoe UI", sans-serif`; c.textBaseline = 'middle';
+  sheetPaint(c, W, H, 1);
+  c.fillStyle = '#1d2150'; c.font = `750 ${W * 0.15}px "Mona Sans", "Segoe UI", sans-serif`; c.textBaseline = 'middle';
   c.fillText('Plants', W * 0.1, H * 0.13);
-  bar(c, W * 0.105, H * 0.2, W * 0.2, H * 0.012, '#8b7cff');
+  bar(c, W * 0.105, H * 0.2, W * 0.2, H * 0.014, '#6a58f5');
   SOURCE.forEach(([y, w], i) => {
-    bar(c, W * 0.11, H * y - H * 0.014, W * w, H * 0.028, '#6a7196');
-    bar(c, W * 0.11, H * (y + 0.044) - H * 0.009, W * (0.76 - (i % 3) * 0.13), H * 0.018, '#b9bfda');
+    bar(c, W * 0.11, H * y - H * 0.014, W * w, H * 0.028, '#4a5186');
+    bar(c, W * 0.11, H * (y + 0.044) - H * 0.009, W * (0.76 - (i % 3) * 0.13), H * 0.018, '#a3abd0');
   });
 }
 function drawRight(c, W, H) {
-  c.fillStyle = '#e9ebf7'; c.fillRect(0, 0, W, H);
-  c.fillStyle = '#d3d9f2'; c.beginPath(); c.roundRect(W * 0.09, H * 0.06, W * 0.82, H * 0.62, W * 0.05); c.fill();
+  sheetPaint(c, W, H, 0);
+  c.fillStyle = '#cfd6f3'; c.beginPath(); c.roundRect(W * 0.09, H * 0.06, W * 0.82, H * 0.62, W * 0.05); c.fill();
   leaf(c, W * 0.27, H * 0.62, H * 0.5, W * 0.23, 0.42);
   c.strokeStyle = '#2b2f5c'; c.lineWidth = W * 0.008; c.setLineDash([W * 0.02, W * 0.02]);
   c.beginPath(); c.moveTo(W * 0.46, H * 0.4); c.lineTo(W * 0.63, H * 0.47); c.stroke(); c.setLineDash([]);
@@ -97,26 +104,28 @@ function drawRight(c, W, H) {
   stoma(c, W * 0.67, H * 0.52, W * 0.085, 0.3); stoma(c, W * 0.8, H * 0.575, W * 0.055, -0.5); stoma(c, W * 0.76, H * 0.46, W * 0.045, 1);
   c.restore();
   c.strokeStyle = '#2b2f5c'; c.lineWidth = W * 0.014; c.beginPath(); c.arc(W * 0.71, H * 0.53, W * 0.17, 0, 7); c.stroke();
-  [0.8, 0.72, 0.76, 0.5].forEach((w, i) => bar(c, W * 0.1, H * (0.745 + i * 0.055), W * w, H * 0.02, i ? '#b9bfda' : '#6a7196'));
+  [0.8, 0.72, 0.76, 0.5].forEach((w, i) => bar(c, W * 0.1, H * (0.745 + i * 0.055), W * w, H * 0.02, i ? '#a3abd0' : '#4a5186'));
 }
 function drawText(c, W, H) {
-  c.fillStyle = '#e2e5f4'; c.fillRect(0, 0, W, H);
-  bar(c, W * 0.1, H * 0.08, W * 0.5, H * 0.035, '#6a7196');
-  for (let i = 0; i < 13; i++) if (i < 4 || i > 7) bar(c, W * 0.1, H * (0.17 + i * 0.057), W * (0.8 - ((i * 7) % 5) * 0.06), H * 0.018, '#b4bad7');
-  bar(c, W * 0.1, H * 0.4, W * 0.8, H * 0.2, '#ccd2ec', W * 0.03);
-  leaf(c, W * 0.42, H * 0.56, H * 0.13, W * 0.07, 0.9);
+  c.fillStyle = '#e9ecf9'; c.fillRect(0, 0, W, H);
+  bar(c, W * 0.1, H * 0.075, W * 0.5, H * 0.036, '#3d4478');
+  for (let i = 0; i < 13; i++) if (i < 4 || i > 7) bar(c, W * 0.1, H * (0.165 + i * 0.058), W * (0.8 - ((i * 7) % 5) * 0.06), H * 0.02, '#8d96c2');
+  bar(c, W * 0.1, H * 0.405, W * 0.8, H * 0.2, '#c5cdf0', W * 0.03);
+  leaf(c, W * 0.26, H * 0.572, H * 0.15, W * 0.085, 0.75);
+  for (let i = 0; i < 3; i++) bar(c, W * 0.52, H * (0.445 + i * 0.05), W * [0.3, 0.24, 0.28][i], H * 0.02, i ? '#8d96c2' : '#6a58f5');
 }
 
 /** Eleven looks of one page: raw, then one more finished detail after each ring. */
-const CW = 256, CH = 332;
+const CW = 256, CH = 332, DENSE = 2;
 function drawStates(c) {
+  c.scale(DENSE, DENSE);
   const mix = (a, b, k) => `rgb(${a.map((v, i) => Math.round(lerp(v, b[i], k))).join()})`;
   for (let k = 0; k <= 10; k++) {
     const x = (k % 4) * CW, y = Math.floor(k / 4) * CH;
     c.save(); c.translate(x, y); c.beginPath(); c.rect(0, 0, CW, CH); c.clip();
     const f = k / 10;
-    c.fillStyle = mix([112, 119, 156], [240, 242, 252], Math.sqrt(f)); c.fillRect(0, 0, CW, CH);
-    const dull = mix([84, 90, 126], [178, 185, 214], f);
+    c.fillStyle = mix([176, 182, 214], [240, 242, 252], Math.sqrt(f)); c.fillRect(0, 0, CW, CH);
+    const dull = mix([98, 104, 146], [168, 176, 210], f);
     if (k >= 10) { c.fillStyle = '#5546ff'; c.fillRect(0, 0, CW, 58); }
     bar(c, 22, 18, 120, 24, k >= 10 ? '#ffffff' : k >= 1 ? '#5546ff' : dull);
     bar(c, 186, 18, 48, 24, k >= 2 ? '#3ec6e0' : dull);
@@ -182,39 +191,153 @@ function drawCover(k) {
 }
 
 /* ---- paper that bends ---- */
-/** n sheets of paper in one mesh. Each is a grid whose corners are set by hand every frame. */
-function sheets(n, nx, ny, material) {
-  const row = nx + 1, per = row * (ny + 1);
+/** 1 while the visitor scrolls, 0 at rest. Drives how finely pictures are read and how soft the rims of moving sheets are. */
+let haste = 0;
+/** At rest pictures are read sharper than usual, because the frames added up by the renderer smooth them again. In motion there is less to add up. */
+const FINE = { value: -0.7 };
+const crisp = (m, glow = 0) => {
+  m.onBeforeCompile = (s) => {
+    s.uniforms.fine = FINE;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fine;').replace('#include <map_fragment>', 'diffuseColor*=texture2D(map,vMapUv,fine);')
+      .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=diffuseColor.rgb*${glow.toFixed(2)};`);
+  };
+  m.customProgramCacheKey = () => `crisp${glow}`;
+  return m;
+};
+/**
+ * n sheets of real paper in one mesh: a printed front, a printed back and a rim, so each has a thickness that catches light.
+ * set() places the middle of the sheet, done() builds the two faces and the rim around it. The rim is marked by uv.x = 2.
+ * soft is the same paper for a hair-thin fading fringe around each sheet, which keeps the outline smooth while it moves.
+ */
+function sheets(n, nx, ny, material, soft) {
+  const row = nx + 1, grid = row * (ny + 1), loop = 2 * (nx + ny), per = 2 * grid + 2 * loop;
   const g = new THREE.BufferGeometry();
-  const pos = new Float32Array(n * per * 3), uv = new Float32Array(n * per * 2), extra = new Float32Array(n * per);
-  const idx = [];
-  for (let k = 0; k < n; k++) for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
-    const a = k * per + j * row + i;
-    uv.set([i / nx, j / ny], a * 2);
-    if (i < nx && j < ny) idx.push(a, a + 1, a + row + 1, a, a + row + 1, a + row);
+  const mid = new Float32Array(n * grid * 3), pos = new Float32Array(n * per * 3), nor = new Float32Array(n * per * 3), uv = new Float32Array(n * per * 2), extra = new Float32Array(n * per);
+  const thick = new Float32Array(n).fill(0.016), idx = [];
+  // The edge of the grid, walked once around, each point with its neighbour further in.
+  const edge = [], inside = [];
+  const walk = (i, j) => { edge.push(j * row + i); inside.push(clamp(j, 1, ny - 1) * row + clamp(i, 1, nx - 1)); };
+  for (let i = 0; i < nx; i++) walk(i, 0);
+  for (let j = 0; j < ny; j++) walk(nx, j);
+  for (let i = nx; i > 0; i--) walk(i, ny);
+  for (let j = ny; j > 0; j--) walk(0, j);
+  for (let k = 0; k < n; k++) {
+    const f = k * per, b = f + grid, e = b + grid;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+      const a = j * row + i;
+      uv.set([i / nx, j / ny], (f + a) * 2);
+      uv.set([1 - i / nx, j / ny], (b + a) * 2);
+      if (i < nx && j < ny) idx.push(f + a, f + a + 1, f + a + row + 1, f + a, f + a + row + 1, f + a + row, b + a, b + a + row + 1, b + a + 1, b + a, b + a + row, b + a + row + 1);
+    }
+    for (let i = 0; i < loop; i++) {
+      const q = (i + 1) % loop;
+      uv.set([2, 0], (e + i) * 2); uv.set([2, 0], (e + loop + i) * 2);
+      idx.push(e + i, e + loop + i, e + loop + q, e + i, e + loop + q, e + q);
+    }
   }
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * per * 3), 3));
-  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  g.setAttribute('extra', new THREE.BufferAttribute(extra, 1));
+  const attr = (name, a, size) => g.setAttribute(name, new THREE.BufferAttribute(a, size));
+  attr('position', pos, 3); attr('normal', nor, 3); attr('uv', uv, 2); attr('extra', extra, 1);
   g.setIndex(idx);
   const m = mesh(g, material);
   m.frustumCulled = false;
+  const each = idx.length / n;
+  const f3 = () => new Float32Array(n * loop * 6), fringe = { pos: f3(), nor: f3(), uv: new Float32Array(n * loop * 4), extra: new Float32Array(n * loop * 2), fade: new Float32Array(n * loop * 2), idx: [] };
+  for (let k = 0; k < n; k++) for (let i = 0; i < loop; i++) {
+    const a = (k * loop + i) * 2, b = (k * loop + (i + 1) % loop) * 2;
+    fringe.uv.set([2, 0, 2, 0], a * 2);
+    fringe.fade[a] = 1;
+    fringe.idx.push(a, a + 1, b + 1, a, b + 1, b);
+  }
+  const fg = new THREE.BufferGeometry();
+  for (const [name, size] of [['pos', 3], ['nor', 3], ['uv', 2], ['extra', 1], ['fade', 1]]) fg.setAttribute({ pos: 'position', nor: 'normal' }[name] ?? name, new THREE.BufferAttribute(fringe[name], size));
+  fg.setIndex(fringe.idx);
+  const rim = new THREE.Mesh(fg, soft);
+  rim.frustumCulled = false;
+  rim.renderOrder = 5;
+  m.add(rim);
   return {
-    m, pos, extra, per, row, nx, ny,
-    set(k, i, j, x, y, z, e) { const a = k * per + j * row + i; pos[a * 3] = x; pos[a * 3 + 1] = y; pos[a * 3 + 2] = z; if (e !== undefined) extra[a] = e; },
-    done() { g.attributes.position.needsUpdate = g.attributes.extra.needsUpdate = true; g.computeVertexNormals(); },
+    m, nx, ny, thick,
+    /** Draw only sheets a..b. */
+    only(a, b) { g.setDrawRange(a * each, Math.max(0, b - a + 1) * each); fg.setDrawRange(a * loop * 6, Math.max(0, b - a + 1) * loop * 6); },
+    set(k, i, j, x, y, z, e = 0, behind = e) {
+      const a = j * row + i, c = (k * grid + a) * 3;
+      mid[c] = x; mid[c + 1] = y; mid[c + 2] = z;
+      extra[k * per + a] = e; extra[k * per + grid + a] = behind;
+    },
+    done(from = 0, to = n - 1) {
+      const wide = 0.016 * haste;
+      rim.visible = haste > 0.05;
+      for (let k = from; k <= to; k++) {
+        const o = k * grid * 3, f = k * per, h = thick[k] / 2;
+        for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+          const a = j * row + i, c = o + a * 3;
+          const l = o + (j * row + Math.max(i - 1, 0)) * 3, q = o + (j * row + Math.min(i + 1, nx)) * 3, d = o + (Math.max(j - 1, 0) * row + i) * 3, u = o + (Math.min(j + 1, ny) * row + i) * 3;
+          const ax = mid[q] - mid[l], ay = mid[q + 1] - mid[l + 1], az = mid[q + 2] - mid[l + 2], bx = mid[u] - mid[d], by = mid[u + 1] - mid[d + 1], bz = mid[u + 2] - mid[d + 2];
+          let x = ay * bz - az * by, y = az * bx - ax * bz, z = ax * by - ay * bx;
+          const s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          x *= s; y *= s; z *= s;
+          const p = (f + a) * 3, r = (f + grid + a) * 3;
+          nor[p] = x; nor[p + 1] = y; nor[p + 2] = z; nor[r] = -x; nor[r + 1] = -y; nor[r + 2] = -z;
+          pos[p] = mid[c] + x * h; pos[p + 1] = mid[c + 1] + y * h; pos[p + 2] = mid[c + 2] + z * h;
+          pos[r] = mid[c] - x * h; pos[r + 1] = mid[c + 1] - y * h; pos[r + 2] = mid[c + 2] - z * h;
+        }
+        for (let i = 0; i < loop; i++) {
+          const c = o + edge[i] * 3, q = o + inside[i] * 3;
+          const x = mid[c] - mid[q], y = mid[c + 1] - mid[q + 1], z = mid[c + 2] - mid[q + 2], s = 1 / (Math.sqrt(x * x + y * y + z * z) || 1);
+          for (let w = 0; w < 2; w++) {
+            const t = (f + 2 * grid + w * loop + i) * 3, v = (f + w * grid + edge[i]) * 3;
+            pos[t] = pos[v]; pos[t + 1] = pos[v + 1]; pos[t + 2] = pos[v + 2];
+            extra[f + 2 * grid + w * loop + i] = thick[k] * 55;
+            nor[t] = x * s; nor[t + 1] = y * s; nor[t + 2] = z * s;
+            if (!rim.visible) continue;
+            const o2 = (k * loop + i) * 2 + w, h2 = o2 * 3, up = (f + edge[i]) * 3;
+            fringe.pos[h2] = mid[c] + x * s * wide * w; fringe.pos[h2 + 1] = mid[c + 1] + y * s * wide * w; fringe.pos[h2 + 2] = mid[c + 2] + z * s * wide * w;
+            fringe.nor[h2] = nor[up]; fringe.nor[h2 + 1] = nor[up + 1]; fringe.nor[h2 + 2] = nor[up + 2];
+            fringe.extra[o2] = thick[k] * 55;
+          }
+        }
+      }
+      if (rim.visible) fg.attributes.position.needsUpdate = fg.attributes.normal.needsUpdate = fg.attributes.extra.needsUpdate = true;
+      g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.extra.needsUpdate = true;
+    },
   };
+}
+
+/**
+ * The shared floor look, made light: only the middle disc looks up shadows, the outer ring has none to show.
+ * Lit without reflections, which nobody can see on a surface this dark and rough.
+ */
+function ground(radius, inner, color, grid) {
+  const group = new THREE.Group();
+  const add = (geometry, shadow) => {
+    const m = new THREE.MeshLambertMaterial({ color, emissive: 0x141333, transparent: true });
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vStage;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvStage = position.xy;');
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vStage;')
+        .replace('#include <dithering_fragment>', `vec2 q = vStage / ${grid.toFixed(2)}; vec2 g = abs(fract(q - .5) - .5) / fwidth(q);
+          gl_FragColor.rgb += vec3(.055,.066,.154) * (1. - min(min(g.x, g.y), 1.));
+          gl_FragColor.a *= 1. - smoothstep(${(radius * 0.45).toFixed(2)}, ${radius.toFixed(2)}, length(vStage));`);
+    };
+    m.customProgramCacheKey = () => `ground${radius}|${grid}`;
+    const f = new THREE.Mesh(geometry, m);
+    f.rotation.x = -PI / 2;
+    f.receiveShadow = shadow;
+    group.add(f);
+  };
+  add(new THREE.CircleGeometry(inner, 64), true);
+  add(new THREE.RingGeometry(inner, radius * 0.95, 64, 1), false);
+  return group;
 }
 
 /* ---- the textbook ---- */
 const W = 2.7, D = 3.5, TH = 0.4, G = 0.4, COVER = 0.09;
 /** Height of the open page above the cover, x measured from the gutter. */
 const rise = (x, o) => { const X = x / W; return TH * lerp(1, 0.2 + 0.92 * (1 - Math.exp(-X * 8)) - 0.34 * X * X, o); };
-const slope = (x, o) => { const X = x / W; return (TH / W) * o * (0.92 * 8 * Math.exp(-X * 8) - 0.68 * X); };
+/** Steps along the width, shared by the block and the pages that turn so a landed page lies exactly on the block. */
+const BN = 24;
 
 function blockGeometry(flip) {
-  const N = 26;
+  const N = BN;
   const top = new THREE.PlaneGeometry(1, 1, N, 1);
   const uv = top.attributes.uv;
   for (let i = 0; i < uv.count; i++) if (flip) uv.setX(i, 1 - uv.getX(i));
@@ -271,16 +394,19 @@ export default {
 
   create({ calm: still }) {
     const group = new THREE.Group();
-    group.add(stage(15, 0x10132b, { grid: 1.4 }));
-    const motes = dust(130, [15, 7, 10]);
+    group.add(ground(15, 6.2, 0x10132b, 1.4));
+    const motes = dust(80, [17, 7, 6]);
+    motes.position.z = -5;
     group.add(motes);
 
-    const stripes = canvasMap(128, 8, (c, w, h) => {
-      const r = random(5);
-      for (let i = 0; i < w; i++) { const v = 176 + r() * 58; c.fillStyle = `rgb(${v},${v + 2},${v + 14})`; c.fillRect(i, 0, 1, h); }
+    const stripes = canvasMap(256, 8, (c, w, h) => {
+      // About twenty gatherings of pages: lines wide enough to stay lines on screen.
+      const r = random(5), n = 20;
+      c.fillStyle = '#e6e8f6'; c.fillRect(0, 0, w, h);
+      for (let i = 0; i < n; i++) { const v = 128 + r() * 44; c.fillStyle = `rgb(${v},${v + 4},${v + 34})`; c.fillRect((i + 0.2 + r() * 0.3) * (w / n), 0, w / n * (0.24 + r() * 0.14), h); }
     });
-    const edgeMat = new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.85, side: THREE.DoubleSide });
-    const paper = (map, tint = 0xffffff) => new THREE.MeshStandardMaterial({ map, color: tint, roughness: 0.72, side: THREE.DoubleSide, envMapIntensity: 0.7 });
+    const edgeMat = crisp(new THREE.MeshStandardMaterial({ map: stripes, roughness: 0.85, side: THREE.DoubleSide }), 0.08);
+    const paper = (map, side = THREE.FrontSide) => crisp(new THREE.MeshStandardMaterial({ map, roughness: 0.72, side, envMapIntensity: 0.7 }), 0.04);
 
     /* ---- textbook on its stand ---- */
     const rig = new THREE.Group();
@@ -289,10 +415,11 @@ export default {
     book.rotation.x = 0.36;
     rig.add(book);
     group.add(rig);
-    const slab = box(6.9, 0.14, 3.95, gloss(0x1b1f40, 0.3), { at: [0, -0.16, 0], r: 0.06 });
+    const slab = box(6.9, 0.14, 3.95, new THREE.MeshStandardMaterial({ color: 0x1b1f40, roughness: 0.34, metalness: 0.2 }), { at: [0, -0.16, 0], r: 0.06 });
     const lip = box(6.9, 0.2, 0.12, metal(0x5a628f, 0.3), { at: [0, -0.04, 1.96], r: 0.05 });
     book.add(slab, lip);
-    rig.add(mesh(new THREE.CylinderGeometry(1.0, 1.7, 0.95, 48), clay(0x181c3a, 0.5), { at: [0, 0.3, -0.35] }));
+    // Mostly hidden by the pages, so let the pages claim the pixels first.
+    slab.renderOrder = 2;
 
     const skin = clay(0x4a3bd0, 0.6);
     const coverGeo = roundedBox(W + 0.14, COVER, D + 0.24, 0.04);
@@ -304,42 +431,64 @@ export default {
     coverL.position.set((W + 0.14) / 2, COVER / 2, 0);
     hingeL.add(coverL);
     book.add(coverR, spine, hingeL);
+    coverR.renderOrder = coverL.renderOrder = 1;
+    // Their shadows fall inside those of bigger neighbours.
+    lip.renderOrder = spine.renderOrder = 1;
+    lip.castShadow = spine.castShadow = coverR.castShadow = false;
     // Front board artwork faces out, away from the pages.
-    const board = mesh(new THREE.PlaneGeometry(W - 0.1, D), new THREE.MeshStandardMaterial({ roughness: 0.9, map: canvasMap(592, 768, (c, w, h) => {
+    const board = mesh(new THREE.PlaneGeometry(W - 0.1, D), crisp(new THREE.MeshStandardMaterial({ roughness: 0.9, map: canvasMap(1184, 1536, (c, w, h) => {
       c.fillStyle = '#4a3bd0'; c.fillRect(0, 0, w, h);
-      c.strokeStyle = '#8b7cff'; c.lineWidth = 6; c.beginPath(); c.roundRect(34, 34, w - 68, h - 68, 24); c.stroke();
+      c.strokeStyle = '#8b7cff'; c.lineWidth = 13; c.beginPath(); c.roundRect(68, 68, w - 136, h - 136, 48); c.stroke();
       leaf(c, w * 0.4, h * 0.86, h * 0.5, w * 0.24, 0.35, { a: '#8ff0ff', b: '#3ec6e0', vein: '#3427a8' });
       c.fillStyle = '#f3f2ff'; c.font = `750 ${w * 0.2}px "Mona Sans", "Segoe UI", sans-serif`; c.fillText('Science', w * 0.13, h * 0.21);
-    }) }), { shadow: false });
+    }) })), { shadow: false });
     board.receiveShadow = true;
     board.rotation.set(-PI / 2, 0, 0);
     board.position.set((W + 0.14) / 2, COVER + 0.004, 0);
     hingeL.add(board);
 
-    const leftMap = canvasMap(790, 1024, drawLeft), rightMap = canvasMap(790, 1024, drawRight), textMap = canvasMap(512, 664, drawText);
+    const leftMap = canvasMap(1580, 2048, drawLeft), rightMap = canvasMap(1580, 2048, drawRight), textMap = canvasMap(1184, 1536, drawText);
     const R = blockGeometry(false), L = blockGeometry(true);
-    book.add(...[mesh(R.side, edgeMat), mesh(R.top, paper(rightMap))].map((m) => { m.position.x = G; m.frustumCulled = false; return m; }));
+    const rightTop = mesh(R.top, paper(rightMap, THREE.DoubleSide)), leftTop = mesh(L.top, paper(leftMap, THREE.DoubleSide));
+    book.add(...[mesh(R.side, edgeMat), rightTop].map((m) => { m.position.x = G; m.frustumCulled = false; return m; }));
     const inner = new THREE.Group();
     inner.scale.y = -1;
-    inner.add(mesh(L.side, edgeMat), mesh(L.top, paper(leftMap)));
+    inner.add(mesh(L.side, edgeMat), leftTop);
     inner.children.forEach((m) => { m.frustumCulled = false; });
+    leftTop.renderOrder = rightTop.renderOrder = 1;
     hingeL.add(inner);
 
     /* the pages that turn */
-    const turnMat = paper(textMap);
-    turnMat.onBeforeCompile = (s) => {
+    /** One page material twice: solid, and as the fading fringe. prepare edits the shader. */
+    const pair = (name, map, prepare) => [false, true].map((soft) => {
+      const m = paper(map, soft ? THREE.DoubleSide : THREE.FrontSide);
+      Object.assign(m, { transparent: soft, depthWrite: !soft });
+      m.customProgramCacheKey = () => name + soft;
+      m.onBeforeCompile = (s) => {
+        s.uniforms.fine = FINE;
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float extra, fade; varying float vX, vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvX=extra; vFade=fade;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float fine; varying float vX, vFade;');
+        if (soft) s.fragmentShader = s.fragmentShader.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a*=vFade;');
+        prepare(s);
+      };
+      return m;
+    });
+    // extra: 0..1 how much this side does without shadows, plus 2 where the chapter's first page is printed.
+    const turnMat = pair('turning', textMap, (s) => {
       s.uniforms.back = { value: leftMap };
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float extra; varying float vArt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvArt=extra;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D back; varying float vArt;')
-        .replace('#include <map_fragment>', `vec2 q=vMapUv; if(!gl_FrontFacing) q.x=1.-q.x;
-          diffuseColor*= (!gl_FrontFacing && vArt>.5) ? texture2D(back,q) : texture2D(map,q);`);
-    };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D back;')
+        .replace('#include <map_fragment>', 'if(vMapUv.x>1.5) diffuseColor.rgb*=mix(vec3(.9),vec3(.5,.52,.72),min(vX,1.)); else diffuseColor*=vX>1.5 ? texture2D(back,vMapUv,fine) : texture2D(map,vMapUv,fine);')
+        // Shadows are a frame behind, which would smear over a sheet that is swinging past; it takes them back as it lands.
+        .replace('#include <lights_fragment_begin>', THREE.ShaderChunk.lights_fragment_begin.replaceAll('directionalLightShadow.shadowIntensity', '(directionalLightShadow.shadowIntensity*(1.-min(1.,vX-(vX>1.5 ? 2. : 0.))))'))
+        // Light shines through a single sheet a little, so its shaded side stays readable.
+        .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance+=diffuseColor.rgb*(vMapUv.x>1.5 ? .15 : .07);');
+    });
     const TURN = 8;
-    const turning = sheets(TURN, 18, 5, turnMat);
+    const turning = sheets(TURN, BN, 5, ...turnMat);
     book.add(turning.m);
 
     /* source lines on the left page that light up during the check */
-    const bandN = 14;
+    const bandN = 20;
     const band = new THREE.PlaneGeometry(1, 1, bandN, SOURCE.length * 2 - 1);
     {
       const idx = [];
@@ -347,7 +496,7 @@ export default {
       SOURCE.forEach(([y, w], k) => {
         for (let r = 0; r < 2; r++) for (let i = 0; i <= bandN; i++) {
           const u = 0.095 + (i / bandN) * (w + 0.03), x = (1 - u) * W;
-          q.setXYZ((k * 2 + r) * (bandN + 1) + i, -x, rise(x, 1) + 0.045, (y - 0.5 + (r ? 0.026 : -0.026)) * D);
+          q.setXYZ((k * 2 + r) * (bandN + 1) + i, -x, rise(x, 1) + 0.012, (y - 0.5 + (r ? 0.027 : -0.027)) * D);
         }
         for (let i = 0; i < bandN; i++) { const a = k * 2 * (bandN + 1) + i, b = a + bandN + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
       });
@@ -369,12 +518,12 @@ export default {
       }
       leafGeo.computeVertexNormals();
     }
-    const leafMat = new THREE.MeshPhysicalMaterial({ roughness: 0.55, clearcoat: 0.15, envMapIntensity: 0.6, side: THREE.DoubleSide, map: canvasMap(256, 512, (c, w, h) => {
+    const leafMat = new THREE.MeshStandardMaterial({ roughness: 0.5, envMapIntensity: 0.6, side: THREE.DoubleSide, map: canvasMap(512, 1024, (c, w, h) => {
       const g = c.createLinearGradient(0, h, 0, 0); g.addColorStop(0, '#5546ff'); g.addColorStop(0.55, '#2aa7c8'); g.addColorStop(1, '#6fe4f5');
       c.fillStyle = g; c.fillRect(0, 0, w, h);
-      c.strokeStyle = 'rgba(225,250,255,.85)'; c.lineWidth = 5;
+      c.strokeStyle = 'rgba(225,250,255,.85)'; c.lineWidth = 9;
       for (let i = 0; i < 7; i++) for (const s of [-1, 1]) { c.beginPath(); c.moveTo(w / 2, h * (0.95 - i * 0.13)); c.lineTo(w / 2 + s * w * 0.5, h * (0.95 - i * 0.13) - h * 0.15); c.stroke(); }
-      c.lineWidth = 12; c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 0); c.stroke();
+      c.lineWidth = 22; c.beginPath(); c.moveTo(w / 2, h); c.lineTo(w / 2, 0); c.stroke();
     }) });
     const sprout = mesh(leafGeo, leafMat);
     book.add(sprout);
@@ -383,7 +532,7 @@ export default {
     const arch = [];
     for (let i = 0; i <= 14; i++) { const a = PI * (1.02 - (i / 14) * 1.04); arch.push(V(Math.cos(a) * 3.62, 1.2 + Math.sin(a) * 3.2, 0)); }
     const HERO = V(1.7, 3.2, 0.7), PILE = V(3.5, 0.78, 1.25);
-    const curve = new THREE.CatmullRomCurve3([V(-1.55, 1.2, 0.1), V(-2.15, 1.55, 1.0), V(-3.0, 1.0, 1.0), ...arch, PILE], false, 'centripetal');
+    const curve = new THREE.CatmullRomCurve3([V(-1.55, 1.42, 0.1), V(-2.15, 1.65, 1.0), V(-3.0, 1.0, 1.0), ...arch, PILE], false, 'centripetal');
     curve.arcLengthDivisions = 600;
     const LEN = curve.getLength(), STEPS = 300;
     const track = Array.from({ length: STEPS + 1 }, (_, i) => ({ at: curve.getPointAt(i / STEPS), dir: curve.getTangentAt(i / STEPS) }));
@@ -391,8 +540,9 @@ export default {
     const first = nearest(arch[0]) + 0.42, last = nearest(arch[14]) - 0.42;
     const GAP = (last - first) / 9;
     const RR = 0.76;
-    const ringShell = many(new THREE.TorusGeometry(RR + 0.035, 0.05, 10, 56), metal(0x7f88c0, 0.25), 10);
-    const ringLight = many(new THREE.TorusGeometry(RR - 0.02, 0.034, 8, 56), new THREE.MeshBasicMaterial({ toneMapped: false }), 10, { shadow: false, colors: true });
+    const shellMat = metal(0x7f88c0, 0.25).clone(), shellColor = new THREE.Color(0x7f88c0);
+    const ringShell = many(new THREE.TorusGeometry(RR + 0.035, 0.05, 10, 64), shellMat, 10, { shadow: false });
+    const ringLight = many(new THREE.TorusGeometry(RR - 0.02, 0.034, 8, 64), new THREE.MeshBasicMaterial({ toneMapped: false }), 10, { shadow: false, colors: true });
     const ringHit = many(new THREE.CircleGeometry(RR, 20), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), 10, { shadow: false });
     ringHit.visible = false;
     ringHit.boundingSphere = new THREE.Sphere(V(0, 2.5, 0), 6);
@@ -424,43 +574,42 @@ export default {
       nums.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2));
       nums.setIndex(idx);
     }
-    const numerals = new THREE.Mesh(nums, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: canvasMap(1000, 100, (c) => {
+    const numerals = new THREE.Mesh(nums, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, map: canvasMap(2000, 200, (c) => {
+      c.scale(2, 2);
       c.fillStyle = '#dfe3ff'; c.font = '700 74px "Mona Sans", "Segoe UI", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (let k = 0; k < 10; k++) c.fillText(String(k + 1), k * 100 + 50, 54);
     }) }));
     halo.add(numerals);
 
     /* ---- pages in flight ---- */
-    const states = canvasMap(1024, 1024, drawStates);
+    const states = canvasMap(2048, 2048, drawStates);
     states.wrapS = states.wrapT = THREE.ClampToEdgeWrapping;
-    const flyMat = paper(states);
-    flyMat.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float extra; varying float vS;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvS=extra;');
-      // The part of a sheet that is already through ring n shows look n, so each ring visibly rewrites the page as it passes.
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vS;')
-        .replace('#include <map_fragment>', `float look=clamp(floor(vS),0.,10.); vec2 cell=vec2(mod(look,4.),floor(look/4.)); vec2 size=vec2(${CW}.,${CH}.)/1024.;
-          vec2 q=clamp(vec2(vMapUv.x,1.-vMapUv.y),.006,.994); vec2 at=(cell+q)*size; at.y=1.-at.y;
-          diffuseColor*=textureGrad(map,at,dFdx(vMapUv)*size,dFdy(vMapUv)*size);`)
-        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-          float past=vS-floor(vS+.02); if(vS>.98 && vS<10.6) totalEmissiveRadiance+=mix(vec3(.55,.48,1.),vec3(.25,.8,.95),vS/10.)*(exp(-past*past*1600.)*1.0+exp(-past*8.)*.22);`);
-    };
+    // extra: how many rings this part of the sheet has passed. Past ring n it shows look n, so each ring visibly rewrites the page.
+    const flyMat = pair('flying', states, (s) => {
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <map_fragment>', `float look=clamp(floor(vX),0.,10.); vec2 cell=vec2(mod(look,4.),floor(look/4.)); vec2 size=vec2(${CW}.,${CH}.)/1024.;
+          vec2 q=clamp(vec2(vMapUv.x,1.-vMapUv.y),.004,.996); vec2 at=(cell+q)*size; at.y=1.-at.y; vec2 step2=size*exp2(fine);
+          if(vMapUv.x<1.5) diffuseColor*=textureGrad(map,at,dFdx(vMapUv)*step2,dFdy(vMapUv)*step2);`)
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance+=diffuseColor.rgb*(vMapUv.x>1.5 ? .3 : .1);
+          float past=vX-floor(vX+.02); if(vX>.98 && vX<10.6) totalEmissiveRadiance+=mix(vec3(.55,.48,1.),vec3(.25,.8,.95),vX/10.)*exp(-past*past*3600.)*1.5;`);
+    });
     const N = 9, PW = 0.94, PH = PW * D / W;
-    const flying = sheets(N, 10, 6, flyMat);
+    const flying = sheets(N, 10, 6, ...flyMat);
     group.add(flying.m);
 
     /* ---- the page under test and its sentences ---- */
     const hero = new THREE.Group();
     const HW = 2.1, HH = HW * D / W;
     hero.add(box(HW, HH, 0.07, clay(0xd9ddf0, 0.7), { r: 0.03 }));
-    const face = mesh(new THREE.PlaneGeometry(HW - 0.03, HH - 0.03), paper(canvasMap(512, 664, drawHero)));
+    const face = mesh(new THREE.PlaneGeometry(HW - 0.03, HH - 0.03), paper(canvasMap(1024, 1328, drawHero)));
     face.castShadow = false;
     face.position.z = 0.037;
     hero.add(face);
     group.add(hero);
 
     const S = 6, BAD = 3, SW = HW * 0.86, SH = 0.235;
-    const strip = many(roundedBox(SW, SH, 0.06, 0.028), new THREE.MeshStandardMaterial({ roughness: 0.45 }), S, { colors: true });
-    const words = many(roundedBox(1, 0.062, 0.012, 0.006, 2), clay(0x23274a, 0.6), S * 2, { shadow: false });
+    const strip = many(roundedBox(SW, SH, 0.06, 0.028), new THREE.MeshStandardMaterial({ roughness: 0.45 }), S, { shadow: false, colors: true });
+    const words = many(roundedBox(1, 0.066, 0.02, 0.01, 2), clay(0x23274a, 0.6), S * 2, { shadow: false });
     const tickShape = new THREE.Shape([[-0.085, 0.005], [-0.05, 0.04], [-0.02, 0.008], [0.06, 0.09], [0.093, 0.056], [-0.02, -0.06]].map((v) => new THREE.Vector2(...v)));
     const ticks = many(new THREE.ExtrudeGeometry(tickShape, { depth: 0.02, bevelEnabled: false }), clay(0x0c3d29, 0.5), S, { shadow: false });
     const cross = many(roundedBox(0.19, 0.045, 0.02, 0.01, 2), clay(0x4d1a0c, 0.5), 2, { shadow: false });
@@ -483,12 +632,14 @@ export default {
       let pts = [from, V(from.x - 0.28, from.y - 0.03, 1.1), V(out, lerp(from.y, to.y, 0.4), 1.2), V(out + 0.08, to.y + 0.5, lerp(1.2, to.z, 0.7)), to];
       if (k === BAD) pts = [from, V(from.x - 0.3, from.y - 0.02, 1.35), V(from.x - 0.75, from.y - 0.3, 1.7), V(from.x - 0.5, from.y - 0.72, 2.0), V(from.x - 0.85, from.y - 0.95, 2.1)];
       const w = wire(pts, { radius: 0.022, color: P.cyan, color2: P.violet, power: 1.5, dashes: 3, segments: 60 });
+      // Solid thread with light running along it: a see-through one smears over the page.
+      w.material.fragmentShader = w.material.fragmentShader.replace('.45+head*.55', '.85+head*.15');
       w.castShadow = false;
       w.frustumCulled = false;
       group.add(w);
       return w;
     });
-    const verdict = label('No source found', { h: 0.4, color: '#ff8a66', weight: 700, px: 220 });
+    const verdict = label('No source found', { h: 0.42, color: '#ff8a66', weight: 750, px: 260 });
     verdict.position.copy(sentences[BAD].up).add(V(0.05, 0, 0));
     group.add(verdict);
 
@@ -510,24 +661,24 @@ export default {
       const hinge = new THREE.Group();
       hinge.position.set(-BW / 2, 0, BT / 2);
       const front = mesh(board2, mat, { at: [BW / 2, 0, BC / 2] });
-      const art = mesh(new THREE.PlaneGeometry(BW - 0.04, BH - 0.04), new THREE.MeshPhysicalMaterial({ roughness: 0.6, clearcoat: 0.22, clearcoatRoughness: 0.5, envMapIntensity: 0.6, map: canvasMap(660, 900, drawCover(k)) }), { at: [BW / 2, 0, BC + 0.003] });
+      const art = mesh(new THREE.PlaneGeometry(BW - 0.04, BH - 0.04), crisp(new THREE.MeshStandardMaterial({ roughness: 0.55, envMapIntensity: 0.6, map: canvasMap(1024, 1400, drawCover(k)) }), k === 2 ? 0.15 : 0.26), { at: [BW / 2, 0, BC + 0.003] });
       art.castShadow = false;
-      // A little of the print shows by itself so the titles stay crisp in the dark.
-      art.material.emissive.set(0xffffff);
-      art.material.emissiveMap = art.material.map;
-      art.material.emissiveIntensity = 0.26;
       art.userData.k = k;
       hinge.add(front, art);
       const sheet = mesh(sheetGeo, sheetMat, { at: [0, 0, BT / 2 + 0.003] });
       sheet.castShadow = false;
+      block.castShadow = sp.castShadow = false;
+      // Prints first, then what they cover, so covered boards cost nothing.
+      front.renderOrder = back.renderOrder = sp.renderOrder = 0.6;
+      block.renderOrder = 0.4;
       g.add(back, block, sheet, sp, hinge);
       group.add(g);
-      return { g, hinge, art, b, home: V(b.at[0], BH / 2 + 0.02, b.at[1]), now: V(0, 0, 0), k };
+      return { g, hinge, art, sheet, late: [0.008, 0, 0.016][k], b, home: V(b.at[0], BH / 2 + 0.02, b.at[1]), now: V(0, 0, 0), k };
     });
 
-    let drift = 0;
+    let drift = 0, before = -1;
     const Q = new THREE.Quaternion(), QB = new THREE.Quaternion().setFromEuler(new THREE.Euler(-PI / 2 + 0.36, 0, 0)), QT = new THREE.Quaternion(), E = new THREE.Euler();
-    const dirs = new Float32Array(TURN);
+    const piece = new Float32Array(BN * 2);
 
     function poseBook(p, t, amb) {
       const o = inOut(seg(p, 0.012, 0.105));
@@ -546,31 +697,51 @@ export default {
       for (const m of book.children) if (m.geometry === R.side || m.geometry === R.top) m.position.x = G + slide;
 
       const g0 = rise(0, o);
-      const bx = (G - G * o + hx + Math.cos(dC) * -G * o + Math.sin(dC) * g0) / 2 + slide;
-      const by = (g0 + hy + Math.sin(dC) * -G * o - Math.cos(dC) * g0) / 2;
+      // Where the pages are held: the inner edge of the right block and of the left one.
+      const rx = G - G * o + slide, ry = g0;
+      const lx = hx - Math.cos(dC) * G * o + Math.sin(dC) * g0 + slide, ly = hy - Math.sin(dC) * G * o - Math.cos(dC) * g0;
+      // Page tops as short straight pieces: the same ones the block is made of.
+      for (let i = 0; i < BN; i++) {
+        const dx = W / BN, dy = rise((i + 1) * dx, o) - rise(i * dx, o);
+        piece[i * 2] = Math.hypot(dx, dy); piece[i * 2 + 1] = Math.atan2(dy, dx);
+      }
+      const rest = smooth(seg(p, 0.16, 0.2));
+      let lo = 0, hi = TURN - 1;
       for (let k = 0; k < TURN; k++) {
         // The last page (k = 0) carries the chapter's first page on its back and is the one that settles.
         const j = TURN - 1 - k;
         let turn = seg(p, 0.032 + j * 0.0085, 0.1 + j * 0.0085);
-        if (turn >= 1) turn = 1 - (k === 0 ? amb * 0.03 * (0.5 + 0.5 * Math.sin(t * 1.1)) * (1 - seg(p, 0.23, 0.27)) : 0);
+        // Sheets under another sheet on either side cannot be seen.
+        if (turn <= 0) lo = k;
+        if (turn >= 1) hi = Math.min(hi, k);
+        if (turn >= 1) turn = 1 - (k === 0 ? amb * 0.03 * (0.5 + 0.5 * Math.sin(t * 0.9)) * (1 - seg(p, 0.23, 0.27)) : 0);
+        const up = Math.sin(smooth(turn) * PI), root = smooth(clamp(turn * 1.62));
+        turning.thick[k] = 0.002 + 0.016 * Math.min(1, up * 3);
+        const front = seg(turn, 0.3, 0.6), behind = 1 - seg(turn, 0.9, 1);
         for (let r = 0; r <= turning.ny; r++) {
           const z = (0.5 - r / turning.ny) * D;
-          let x = bx, y = by + 0.004;
-          const ds = W / turning.nx;
-          for (let i = 0; i <= turning.nx; i++) {
-            const sN = i / turning.nx;
+          let x = lerp(rx, lx, root), y = lerp(ry, ly, root);
+          for (let i = 0; i <= BN; i++) {
+            const sN = i / BN;
             const e = smooth(clamp(turn * 1.62 - 0.62 * (sN * 0.8 + (r / turning.ny) * 0.2)));
-            const s1 = Math.atan(slope(sN * W, o));
-            const lift = 0.006 + 0.0026 * lerp(k, TURN - k, e);
-            const fly = Math.sin(e * PI) * Math.sin(sN * 5 - t * 5 * amb + k) * 0.09;
-            const phi = lerp(s1, dC - s1, e) + fly;
-            turning.set(k, i, r, x, y + lift, z, k === 0 ? 1 : 0);
-            x += Math.cos(phi) * ds;
-            y += Math.sin(phi) * ds;
+            const lift = 0.004 + 0.003 * lerp(k, (TURN - k) * (1 - rest), e);
+            turning.set(k, i, r, x, y + lift, z, front, k === 0 ? behind + 2 : behind);
+            if (i === BN) break;
+            // A slow swell: fast flutter would never look sharp.
+            const fly = Math.sin(e * PI) * Math.sin(sN * 4.2 - t * 1.1 * amb + k * 0.5) * 0.07;
+            const s1 = piece[i * 2 + 1], phi = lerp(s1, dC - s1, e) + fly;
+            x += Math.cos(phi) * piece[i * 2];
+            y += Math.sin(phi) * piece[i * 2];
           }
         }
       }
-      turning.done();
+      // Once the last page has settled it is the block's own top page.
+      const landed = hi === 0 && (!amb || p >= 0.27);
+      turning.m.visible = !landed;
+      leftTop.material.map = landed ? leftMap : textMap;
+      leftTop.visible = landed || hi === TURN - 1 && seg(p, 0.032, 0.1) < 1;
+      if (!landed) { turning.only(lo, hi); turning.done(lo, hi); }
+      board.visible = o < 0.7;
 
       const grow = outBack(seg(p, 0.152, 0.19), 1.2) * (1 - smooth(seg(p, 0.228, 0.262)));
       sprout.visible = grow > 0.01;
@@ -583,38 +754,39 @@ export default {
 
     function poseStream(p, t, amb, dt) {
       drift = (drift + dt * 0.032 * amb) % 1;
-      const front = smooth(seg(p, 0.252, 0.4)) * LEN, tail = smooth(seg(p, 0.465, 0.515)) * LEN;
-      const split = seg(p, 0.784, 0.88);
-      const show = p > 0.25 && (p < 0.52 || (split > 0 && p < 0.905));
+      const front = smooth(seg(p, 0.252, 0.4)) * LEN, tail = seg(p, 0.452, 0.5) ** 1.3 * LEN;
+      const split = seg(p, 0.79, 0.885);
+      const show = p > 0.25 && (p < 0.5 || (split > 0 && p < 0.905));
       flying.m.visible = show;
       for (const r of rings) r.hit = 0;
       if (show) for (let k = 0; k < N; k++) {
         let size = 1, s0 = 99, wave = 1;
         if (split > 0) {
-          const b = booklets[k % 3], f = seg(split, 0.02 + Math.floor(k / 3) * 0.13, 0.55 + Math.floor(k / 3) * 0.17);
-          const e = inOut(f);
+          // Two sheets for each booklet, one after the other, each in its own lane.
+          const b = booklets[k % 3], late = b.late + Math.floor(k / 3) * 0.022, f = k < 6 ? seg(p, 0.797 + late, 0.845 + late) : 0;
+          const e = inOut(f), side = k % 3 - 1, up = Math.sin(e * PI);
           A.lerpVectors(HERO, b.now, e);
-          A.y += Math.sin(e * PI) * (0.9 + (k % 3 === 1 ? 0.5 : 0));
-          A.x += Math.sin(e * PI) * (k % 3 - 1) * 0.7;
-          A.z += Math.sin(e * PI) * (0.9 + Math.floor(k / 3) * 0.25);
-          const near = e * (BT / 2 + 0.03 + Math.floor(k / 3) * 0.012);
+          A.x += Math.sin(e ** 0.6 * PI) * side * 1.15;
+          A.y += up * (k % 3 === 1 ? 1.75 : 1.1);
+          A.z += up * 0.7;
+          const near = e * (BT / 2 + 0.03) + (k > 2 ? 0.05 + 0.35 * up : 0);
           A.x += Math.sin(b.b.yaw) * near; A.z += Math.cos(b.b.yaw) * near;
           X.set(1, 0, 0);
-          Q.setFromEuler(E.set(Math.sin(e * PI) * -0.5, lerp(0, b.b.yaw, e) + Math.sin(e * PI) * (k % 3 - 1) * 0.6, Math.sin(e * PI) * (1 - k % 3) * 0.35));
-          size = lerp(1.7, 1.9, e) * smooth(seg(f, 0, 0.12));
+          Q.setFromEuler(E.set(up * -0.35, lerp(0, b.b.yaw, e) + up * side * 0.35, up * side * -0.22));
+          size = lerp(1.1, 1.9, e * e) * smooth(seg(f, 0, 0.15));
           s0 = 99; wave = Math.sin(e * PI);
         } else {
-          const u = ((k / N + drift) % 1) ** 0.82;
-          const arc = lerp(tail, front, u);
+          // Evenly spaced all the way: sheets leave the book one by one, and at the end the last ones simply run out.
+          const arc = clamp(((k / N + drift) % 1) * LEN - LEN + front + tail, 0, LEN);
           const i = clamp((arc / LEN) * STEPS, 0, STEPS - 0.001), i0 = Math.floor(i);
           A.lerpVectors(track[i0].at, track[i0 + 1].at, i - i0);
           X.lerpVectors(track[i0].dir, track[i0 + 1].dir, i - i0).normalize();
           const leave = smooth(seg(arc, 0, 2.4));
           const land = smooth(seg(arc, LEN - 1.7, LEN));
           const lean = clamp(Math.atan2(X.y, X.x), -1.7, 1.7) * 0.42 * (1 - land);
-          QT.setFromEuler(E.set(-0.08, amb * Math.sin(t * 0.9 + k * 2) * 0.08, lean));
+          QT.setFromEuler(E.set(-0.08, amb * Math.sin(t * 0.6 + k * 2) * 0.06, lean));
           Q.slerpQuaternions(QB, QT, leave);
-          size = lerp(1.9, 1, smooth(seg(arc, 0, 1.6))) * smooth(seg(arc, 0.02, 0.35)) * (1 - 0.35 * land);
+          size = lerp(1.6, 1, smooth(seg(arc, 0, 1.6))) * smooth(seg(arc, 0.02, 0.35)) * (1 - 0.35 * land);
           if (arc > LEN - 0.03) size = 0;
           s0 = (arc - first) / GAP + 1;
           for (const r of rings) r.hit = Math.max(r.hit, Math.exp(-(((arc - r.arc) / 0.42) ** 2)));
@@ -622,7 +794,7 @@ export default {
         }
         for (let j = 0; j <= flying.ny; j++) for (let i = 0; i <= flying.nx; i++) {
           const x = (i / flying.nx - 0.5) * PW * size, y = (j / flying.ny - 0.5) * PH * size;
-          const curl = (Math.sin(x * 2.6 + k * 1.7 + t * 2.2 * amb) * 0.075 + x * x * 0.2 + y * x * 0.1) * wave;
+          const curl = (Math.sin(x * 2.6 + k * 1.7 + t * 0.9 * amb) * 0.075 + x * x * 0.2 + y * x * 0.1) * wave;
           B.set(x, y, curl).applyQuaternion(Q);
           const s = s0 > 90 ? 10.9 : s0 + (B.x * X.x + B.y * X.y) / GAP;
           flying.set(k, i, j, A.x + B.x, A.y + B.y, A.z + B.z, s);
@@ -633,14 +805,18 @@ export default {
       /* rings */
       const quiet = smooth(seg(p, 0.49, 0.54)), home = smooth(seg(p, 0.84, 0.9));
       // During the check the arch steps back and dims so the sentences own the frame.
-      halo.position.set(0, -0.35 * quiet, quiet * -3.4 + home * 2.2);
-      halo.scale.setScalar(1 + (quiet - home) * 0.14);
+      halo.position.set(0, -0.35 * quiet, quiet * -5.2 + home * 4.0);
+      halo.scale.setScalar(1 + (quiet - home) * 0.2);
+      // The metal dims with them: polished rings would still shine through the words.
+      const dim = lerp(1, 0.1, quiet * (1 - home));
+      shellMat.color.copy(shellColor).multiplyScalar(dim);
+      shellMat.envMapIntensity = dim;
       rings.forEach((r, k) => {
         const born = outBack(seg(p, 0.232 + k * 0.003, 0.268 + k * 0.003), 1.6);
         const lit = smooth(seg(front, r.arc - 0.35, r.arc + 0.35));
         const idle = amb * Math.sin(t * 1.6 - k * 0.55) * 0.12;
         let power = 0.12 + lit * (1.35 + idle) + r.hit * 0.8;
-        power = lerp(power, 0.28 + idle * 0.4, quiet);
+        power = lerp(power, 0.07, quiet);
         power = lerp(power, 1.5 + idle, home);
         O.position.copy(r.at);
         O.position.y -= (1 - clamp(born)) * 1.2;
@@ -658,7 +834,7 @@ export default {
     function poseCheck(p, t, amb) {
       const land = smooth(seg(p, 0.375, 0.4));
       const rise2 = inOut(seg(p, 0.475, 0.522));
-      const gone = smooth(seg(p, 0.775, 0.81));
+      const gone = smooth(seg(p, 0.772, 0.8));
       hero.visible = land > 0.01 && gone < 0.99;
       A.lerpVectors(PILE, HERO, rise2);
       A.y += Math.sin(rise2 * PI) * 0.5 + amb * Math.sin(t * 1.1) * 0.035;
@@ -726,7 +902,7 @@ export default {
           const n = k > BAD ? k - 1 : k;
           const on = smooth(seg(link, 0.85, 1)) * (1 - smooth(seg(p, 0.735, 0.765)));
           tint.copy(cyan).lerp(green, ok);
-          for (let i = 0; i < (bandN + 1) * 2; i++) col.setXYZW(n * (bandN + 1) * 2 + i, tint.r, tint.g, tint.b, on * 0.8);
+          for (let i = 0; i < (bandN + 1) * 2; i++) col.setXYZW(n * (bandN + 1) * 2 + i, tint.r, tint.g, tint.b, on * 0.5);
         }
       }
       col.needsUpdate = true;
@@ -742,15 +918,17 @@ export default {
     function poseBooklets(p, t, amb) {
       rig.position.z = -1.5 * inOut(seg(p, 0.76, 0.84));
       for (const b of booklets) {
-        const s = b.k === 1 ? 0 : b.k === 0 ? 0.008 : 0.016;
+        const s = b.late;
         const come = inOut(seg(p, 0.762 + s, 0.835 + s));
         const snap = seg(p, 0.862 + s, 0.888 + s);
+        b.sheet.visible = snap < 1;
         const settle = pulse(p, 0.884 + s, 0.893 + s, 0.893 + s, 0.915 + s);
         b.g.visible = come > 0.002;
         if (!b.g.visible) continue;
         A.lerpVectors(HERO, b.home, come);
         A.y += Math.sin(come * PI) * 1.0 + settle * 0.12;
-        A.z += Math.sin(come * PI) * 0.8;
+        // They come out from behind the checked page.
+        A.z += Math.sin(come * PI) * 0.8 - 0.7 * (1 - smooth(seg(come, 0, 0.2)));
         b.g.position.copy(A);
         b.now.copy(A);
         b.g.scale.setScalar(lerp(0.05, 1, smooth(seg(come, 0, 0.8))));
@@ -774,6 +952,9 @@ export default {
       },
       update({ p, t, dt, calm }) {
         const amb = calm || still ? 0 : 1;
+        haste = amb && before >= 0 ? damp(haste, clamp(Math.abs(p - before) / Math.max(dt, 0.004) / 0.03), 12, Math.max(dt, 0.008)) : 0;
+        before = p;
+        FINE.value = -0.65 + 0.6 * haste;
         motes.tick(amb ? t : 0);
         poseBook(p, t, amb);
         poseBooklets(p, t, amb);
