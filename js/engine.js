@@ -1,44 +1,6 @@
 // One world, one camera, one clock. Scenes describe themselves; the engine lights them and flies between them.
-import { THREE, P, clamp, lerp, damp, smooth, inOut, random, many, roundedBox } from './kit.js';
-
-// dpr: pixel density cap. samples: hardware edge smoothing, only worth it on a real graphics card.
-const TIERS = [
-  { dpr: 0.75, shadow: 1024, bloom: false, samples: 0, shadowEvery: 4 },
-  { dpr: 1, shadow: 1024, bloom: true, samples: 0, shadowEvery: 3 },
-  { dpr: 1.25, shadow: 2048, bloom: true, samples: 0, shadowEvery: 2 },
-  { dpr: 2, shadow: 2048, bloom: true, samples: 4, shadowEvery: 1 },
-];
-
-// Everything after the 3D render in one pass: edge smoothing, speed blur, film tone curve, vignette, grain.
-const Finish = {
-  uniforms: { tDiffuse: { value: null }, time: { value: 0 }, rush: { value: 0 }, aspect: { value: 1 }, exposure: { value: 1 }, px: { value: new THREE.Vector2() }, fxaa: { value: 1 } },
-  vertexShader: 'varying vec2 u; void main(){ u=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float time,rush,aspect,exposure,fxaa; uniform vec2 px;
-    float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233))+time)*43758.5453); }
-    vec3 film(vec3 c){ // ACES fit by Stephen Hill, as in three.js
-      c*=exposure/.6;
-      c=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*c;
-      c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);
-      c=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*c;
-      c=clamp(c,0.,1.);
-      return mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c)); }
-    vec3 at(vec2 p){ return film(texture2D(tDiffuse,p).rgb); }
-    float l(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
-    void main(){ vec2 d=u-.5; vec3 c;
-      if(rush>.01){ c=vec3(0.); float j=h(u)*.12; vec2 s=d*rush*.010;
-        for(int i=0;i<7;i++){ vec2 q=.5+d*(1.-rush*.16*(float(i)/6.+j)*dot(d,d)*3.2);
-          c+=vec3(texture2D(tDiffuse,q+s).r,texture2D(tDiffuse,q).g,texture2D(tDiffuse,q-s).b); }
-        c=film(c/7.); }
-      else { c=at(u);
-        if(fxaa>.5){ float nw=l(at(u-px)),ne=l(at(u+vec2(px.x,-px.y))),sw=l(at(u+vec2(-px.x,px.y))),se=l(at(u+px)),m=l(c);
-          float lo=min(m,min(min(nw,ne),min(sw,se))),hi=max(m,max(max(nw,ne),max(sw,se)));
-          if(hi-lo>max(.04,hi*.12)){ vec2 g=vec2(-((nw+ne)-(sw+se)),(nw+sw)-(ne+se));
-            g=clamp(g/(min(abs(g.x),abs(g.y))+max((nw+ne+sw+se)*.03125,.0078125)),-8.,8.)*px;
-            vec3 a=.5*(at(u-g*.16667)+at(u+g*.16667)); vec3 b=a*.5+.25*(at(u-g*.5)+at(u+g*.5)); float k=l(b);
-            c=(k<lo||k>hi)?a:b; } } }
-      c*=1.-smoothstep(.35,1.05,length(d*vec2(min(aspect,1.4),1.)))*.55; c+=(h(u*1.7)-.5)*.022;
-      gl_FragColor=vec4(c,1.); }`,
-};
+import { THREE, P, VIEW, clamp, lerp, damp, smooth, inOut, random, many, roundedBox } from './kit.js';
+import { createPipeline } from './pipeline.js';
 
 const strong = (renderer) => {
   const gl = renderer.getContext();
@@ -69,7 +31,7 @@ function studio(renderer) {
 
 const blank = () => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 34 });
 
-export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
+export function createEngine(canvas, defs, { calm = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -91,7 +53,11 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
   key.shadow.radius = 4;
   const rim = new THREE.DirectionalLight(P.cyan, 1.5);
   const hemi = new THREE.HemisphereLight(0x9aa4ff, 0x0a0a18, 0.6);
-  world.add(key, key.target, rim, rim.target, hemi);
+  key.shadow.mapSize.setScalar(2048);
+  // Scenes ask for small lamps of their own. Two real ones are shared between them, because every change in the number of
+  // lights makes the graphics chip rebuild every material, which froze the page for up to a second in mid-flight.
+  const lamps = [0, 1].map(() => new THREE.PointLight(0xffffff, 0, 8, 1.6));
+  world.add(key, key.target, rim, rim.target, hemi, ...lamps);
 
   const scenes = defs.map((def, i) => {
     const at = new THREE.Vector3(Math.sin(i * 1.9) * 26, Math.sin(i * 1.1) * 7, -i * 62);
@@ -99,9 +65,11 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
     made.group.position.copy(at);
     made.group.visible = false;
     world.add(made.group);
+    const wants = [];
+    made.group.traverse((o) => { if (o.isPointLight) { o.layers.set(30); wants.push(o); } });
     const m = def.mood ?? {};
     return {
-      def, at, ...made, seen: 0,
+      def, at, ...made, lamps: wants, seen: 0,
       side: def.side ?? 'right',
       mood: {
         bg: new THREE.Color(m.bg ?? P.night), fogNear: m.fogNear ?? 14, fogFar: m.fogFar ?? 46,
@@ -122,34 +90,17 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
   stream.visible = false;
   world.add(stream);
 
-  let tier = innerWidth < 760 || !strong(renderer) ? 2 : 3; // drops by itself if frames run slow
-  let composer, bloom, grade, tickCount = 0;
   const size = { w: 1, h: 1 };
-  function build() {
-    const q = TIERS[tier];
-    renderer.setPixelRatio(Math.min(devicePixelRatio, q.dpr * (innerWidth < 760 ? 1.4 : 1)));
-    renderer.setSize(size.w, size.h, false);
-    key.shadow.mapSize.setScalar(q.shadow);
-    key.shadow.map?.dispose();
-    key.shadow.map = null;
-    composer?.dispose();
-    const d = renderer.getDrawingBufferSize(new THREE.Vector2());
-    composer = new THREE.EffectComposer(renderer, new THREE.WebGLRenderTarget(d.x, d.y, { type: THREE.HalfFloatType, samples: q.samples }));
-    composer.addPass(new THREE.RenderPass(world, camera));
-    bloom = new THREE.UnrealBloomPass(new THREE.Vector2(d.x / 2, d.y / 2), 0.45, 0.6, 0.95);
-    bloom.enabled = q.bloom;
-    composer.addPass(bloom);
-    bloom.setSize(d.x / 2, d.y / 2); // it halves this again, so the glow costs a sixteenth of the pixels
-    grade = new THREE.ShaderPass(Finish);
-    grade.uniforms.px.value.set(1 / d.x, 1 / d.y);
-    grade.uniforms.fxaa.value = q.samples ? 0 : 1;
-    composer.addPass(grade);
-  }
+  const fast = strong(renderer);
+  const pipe = createPipeline(renderer, world, camera);
+  let tickCount = 0;
   function resize() {
     size.w = canvas.clientWidth || innerWidth;
     size.h = canvas.clientHeight || innerHeight;
     camera.aspect = size.w / size.h;
-    build();
+    // One picture pixel per screen pixel. Only very large or very dense screens on small graphics chips get fewer.
+    const room = fast ? 8.4e6 : innerWidth < 760 ? 1.7e6 : 3.2e6;
+    pipe.resize(size.w, size.h, Math.min(devicePixelRatio, 3, Math.sqrt(room / (size.w * size.h))));
   }
 
   const A = blank(), B = blank(), C = blank();
@@ -181,8 +132,8 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
     const from = scenes[i];
     const to = scenes[Math.min(i + 1, scenes.length - 1)];
     const { p, fly, next = 0 } = state.target;
-    state.p = state.i === i ? damp(state.p ?? p, p, calm ? 1e3 : 7, dt) : p;
-    state.fly = state.i === i ? damp(state.fly ?? fly, fly, calm ? 1e3 : 7, dt) : fly;
+    state.p = state.i === i ? damp(state.p ?? p, p, calm ? 1e3 : 13, dt) : p;
+    state.fly = state.i === i ? damp(state.fly ?? fly, fly, calm ? 1e3 : 13, dt) : fly;
     state.i = i;
     pointer.x = damp(pointer.x, pointer.tx, 3, dt);
     pointer.y = damp(pointer.y, pointer.ty, 3, dt);
@@ -210,8 +161,8 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
     camera.up.set(0, 1, 0);
     camera.lookAt(C.look);
     if (!calm) {
-      camera.translateX(pointer.x * 0.5 + Math.sin(t * 0.23) * 0.06);
-      camera.translateY(-pointer.y * 0.3 + Math.sin(t * 0.31) * 0.05);
+      camera.translateX(pointer.x * 0.5);
+      camera.translateY(-pointer.y * 0.3);
       camera.lookAt(C.look);
       camera.rotateZ(Math.sin(e * Math.PI) * 0.12 * (i % 2 ? -1 : 1));
     }
@@ -221,9 +172,9 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
     const shift = (s) => (s.side === 'right' ? 1 : s.side === 'left' ? -1 : 0);
     const sx = lerp(shift(from), shift(to), e);
     const w = size.w, h = size.h;
-    if (camera.aspect >= 1) camera.setViewOffset(w, h, -sx * w * 0.215, 0, w, h);
-    else camera.setViewOffset(w, h, 0, h * (from.side === 'center' ? 0.1 : 0.21), w, h);
-    camera.updateProjectionMatrix();
+    const lift = (s) => (s.side === 'center' ? 0.1 : 0.21);
+    const ox = camera.aspect >= 1 ? -sx * w * 0.215 : 0;
+    const oy = camera.aspect >= 1 ? 0 : h * lerp(lift(from), lift(to), e);
 
     const m = from.mood, n = to.mood, k = smooth(f);
     world.background.copy(m.bg).lerp(n.bg, k);
@@ -242,8 +193,16 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
     rim.position.copy(m.rimAt).lerp(n.rimAt, k).add(centre);
     rim.target.position.copy(centre);
     hemi.intensity = lerp(m.fill, n.fill, k);
-    grade.uniforms.exposure.value = lerp(m.exposure, n.exposure, k);
-    renderer.shadowMap.needsUpdate = calm || tickCount++ % TIERS[tier].shadowEvery === 0;
+    const lit = f < 0.5 ? from : to;
+    lamps.forEach((l, j) => {
+      const q = lit.lamps[j];
+      l.intensity = q ? q.intensity * Math.abs(1 - 2 * f) : 0;
+      if (!q) return;
+      q.getWorldPosition(l.position);
+      l.color.copy(q.color); l.distance = q.distance; l.decay = q.decay;
+    });
+    renderer.shadowMap.needsUpdate = calm || fast || tickCount++ % 2 === 0 || relight;
+    relight = false;
 
     const speed = Math.sin(e * Math.PI);
     stream.visible = speed > 0.02;
@@ -261,33 +220,23 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
       stream.done();
     }
 
-    state.rush = calm ? 0 : speed;
-    bloom.strength = lerp(m.bloom, n.bloom, k);
-    grade.uniforms.time.value = calm ? 0 : t % 10;
-    grade.uniforms.rush.value = state.rush;
-    grade.uniforms.aspect.value = camera.aspect;
-    state.dist = dist;
-    composer.render(dt);
+    // At rest: nothing left to chase, so the picture may take its time and sharpen fully.
+    const moving = Math.abs(state.p - p) + Math.abs(state.fly - fly) > 0.0004 || Math.abs(pointer.x - pointer.tx) + Math.abs(pointer.y - pointer.ty) > 0.004;
+    state.still = moving ? 0 : Math.min(1, (state.still ?? 0) + dt * 6 + (calm ? 1 : 0));
+    pipe.budget = state.still ? 13.5 : 12.5;
+    VIEW.h.value = pipe.size[1] * pipe.scale;
+    pipe.render({ ox, oy, still: state.still, bloom: lerp(m.bloom, n.bloom, k), exposure: lerp(m.exposure, n.exposure, k), time: calm ? 0 : t % 10 });
   }
+  let relight = false;
   const tmp = new THREE.Vector3(), side = new THREE.Vector3(), spot = new THREE.Vector3(), cy = new THREE.Color(P.cyan);
-
-  // Drop quality when frames run long for a while. Never climbs back, so it cannot flicker.
-  let slow = 0;
-  function govern(ms) {
-    slow = ms > 24 ? slow + 1 : Math.max(0, slow - 0.5);
-    if (slow > 45 && tier > 0) { tier--; slow = 0; build(); } else if (slow > 160 && tier === 0) { slow = -1e9; onSlow?.(); }
-  }
 
   const api = {
     renderer, world, camera, scenes, state, pointer,
-    get composer() { return composer; },
-    get tier() { return tier; },
-    set tier(v) { tier = v; build(); },
-    resize,
+    pipe, resize,
     /** i: scene index, p: 0..1 inside it, fly: 0..1 on the way to the next. */
     go(i, p, fly = 0) { state.target = { i, p, fly, next: 0 }; },
     jump() { state.i = -1; },
-    frame, govern,
+    frame,
     /** Which named object is under the pointer in the current scene, if any. */
     pick() {
       const s = scenes[state.i];
@@ -295,14 +244,51 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
       pointer.ray.setFromCamera(pointer.ndc, camera);
       return pointer.ray.intersectObjects(s.hits, true)[0] ?? null;
     },
+    /**
+     * Hand every scene to the graphics chip before anyone gets there, one object at a time and only when the last one is
+     * finished, so nothing has to be prepared in the middle of a scroll.
+     */
     async warm() {
-      for (const s of scenes) s.group.visible = true;
-      // Compile against the composer's target: programs are keyed by the target's colour space.
-      renderer.setRenderTarget(composer.readBuffer);
+      const gl = renderer.getContext();
+      const next = () => new Promise((f) => requestAnimationFrame(f));
+      const shown = scenes.map((s) => s.group.visible);
+      scenes.forEach((s) => { s.group.visible = true; });
+      renderer.setRenderTarget(pipe.raw);
       const ready = renderer.compileAsync(world, camera);
       renderer.setRenderTarget(null);
+      scenes.forEach((s, i) => { s.group.visible = shown[i]; });
       try { await ready; } catch { /* older drivers: compile on first use */ }
-      for (const s of scenes) s.group.visible = false;
+
+      const tiny = new THREE.WebGLRenderTarget(8, 8, { type: pipe.raw.texture.type, format: pipe.raw.texture.format });
+      tiny.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType);
+      const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
+      eye.layers.set(31);
+      [key, rim, hemi, ...lamps].forEach((l) => l.layers.enable(31));
+      const jobs = [];
+      stream.traverse((o) => jobs.push([o, null]));
+      for (const s of scenes.slice(1)) s.group.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) jobs.push([o, s]); });
+      for (const [o, s] of jobs) {
+        const path = [];
+        for (let q = o; q && q !== world; q = q.parent) { path.push([q, q.visible]); q.visible = true; }
+        const culled = o.frustumCulled;
+        o.frustumCulled = false;
+        o.layers.enable(31);
+        eye.position.copy(s ? s.at : camera.position);
+        renderer.shadowMap.needsUpdate = relight = true;
+        renderer.setRenderTarget(tiny);
+        renderer.render(world, eye);
+        renderer.setRenderTarget(null);
+        o.layers.disable(31);
+        o.frustumCulled = culled;
+        path.forEach(([q, v]) => { q.visible = v; });
+        const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+        gl.flush();
+        do await next(); while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED);
+        gl.deleteSync(done);
+      }
+      tiny.depthTexture.dispose();
+      tiny.dispose();
+      api.warmed = true;
     },
   };
   state.target = { i: 0, p: 0, fly: 0 };

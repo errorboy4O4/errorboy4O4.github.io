@@ -8,6 +8,9 @@ export const P = {
   violet: 0x8b7cff, indigo: 0x5546ff, cyan: 0x3ec6e0, green: 0x4fd195, coral: 0xff8a66, amber: 0xffc061,
 };
 
+/** Height in pixels of the picture the scenes are drawn into. Multiply gl_PointSize by viewH / 810 so dots keep their size. */
+export const VIEW = { h: { value: 810 } };
+
 /* ---- time and easing ---- */
 export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -104,14 +107,17 @@ export function many(geometry, material, count, { shadow = true, colors = false 
 export const FONT = '"Mona Sans", "Segoe UI", sans-serif';
 
 /** Plane showing a canvas drawing. draw(ctx, W, H) works in pixels: W = w*px. Call .redraw() to repaint. */
-export function panel(w, h, draw, { px = 160, lit = false, transparent = true, at } = {}) {
+export function panel(w, h, draw, { px = 160, lit = false, transparent = true, at, dense = 2 } = {}) {
   const canvas = document.createElement('canvas');
-  canvas.width = Math.round(w * px);
-  canvas.height = Math.round(h * px);
+  // Drawn denser than asked so words stay crisp in close-ups; the drawing code still sees the size it asked for.
+  const ow = Math.round(w * px), oh = Math.round(h * px);
+  const k = Math.min(dense, 4096 / Math.max(ow, oh));
+  canvas.width = Math.round(ow * k);
+  canvas.height = Math.round(oh * k);
   const ctx = canvas.getContext('2d');
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
+  map.anisotropy = 16;
   const material = lit
     ? new THREE.MeshStandardMaterial({ map, transparent, roughness: 0.7 })
     : new THREE.MeshBasicMaterial({ map, transparent, toneMapped: false });
@@ -122,7 +128,8 @@ export function panel(w, h, draw, { px = 160, lit = false, transparent = true, a
   m.redraw = (fn = draw) => {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     ctx.save();
-    fn(ctx, canvas.width, canvas.height);
+    ctx.scale(k, k);
+    fn(ctx, ow, oh);
     ctx.restore();
     map.needsUpdate = true;
   };
@@ -206,10 +213,10 @@ export function dust(count = 160, size = [16, 8, 16], color = P.mist) {
   g.setAttribute('seed', new THREE.BufferAttribute(seed, 1));
   const m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { t: { value: 0 }, c: { value: new THREE.Color(color) } },
-    vertexShader: `attribute float seed; uniform float t; varying float v;
+    uniforms: { t: { value: 0 }, c: { value: new THREE.Color(color) }, viewH: VIEW.h },
+    vertexShader: `attribute float seed; uniform float t, viewH; varying float v;
       void main(){ vec3 p=position; p.y+=sin(t*.25+seed*40.)*.5; p.x+=cos(t*.18+seed*70.)*.6;
-      vec4 q=modelViewMatrix*vec4(p,1.); v=.35+.65*pow(.5+.5*sin(t*.7+seed*90.),3.); gl_PointSize=min((8.+seed*22.)/-q.z*3.,9.); gl_Position=projectionMatrix*q; }`,
+      vec4 q=modelViewMatrix*vec4(p,1.); v=.35+.65*pow(.5+.5*sin(t*.7+seed*90.),3.); gl_PointSize=min((8.+seed*22.)/-q.z*3.,9.)*viewH/810.; gl_Position=projectionMatrix*q; }`,
     fragmentShader: 'uniform vec3 c; varying float v; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(c*v,smoothstep(.5,.05,d)*.35*v); }',
   });
   const p = new THREE.Points(g, m);

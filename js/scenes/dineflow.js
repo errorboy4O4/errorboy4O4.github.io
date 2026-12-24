@@ -1,5 +1,5 @@
 // DineFlow: a restaurant in miniature. An order leaves the table, is approved, cooked, served and billed.
-import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, random, glow, setGlow, many, mesh, panel, label, wire, stage, dust, FONT } from '../kit.js';
+import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, random, glow, setGlow, many, mesh, panel, label, wire, stage, dust, FONT, VIEW } from '../kit.js';
 
 const PI = Math.PI;
 const C = {
@@ -117,7 +117,7 @@ function puffs(count, vertex, fragment, uniforms = {}, blending = THREE.Additive
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(a, 3));
   g.setAttribute('seed', new THREE.BufferAttribute(s, 4));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending, uniforms: { t: { value: 0 }, k: { value: 1 }, ...uniforms }, vertexShader: `attribute vec4 seed; uniform float t,k; varying vec4 v; varying float a; void main(){ ${vertex} }`, fragmentShader: `varying vec4 v; varying float a; uniform float t,k; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard; ${fragment} }` });
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending, uniforms: { t: { value: 0 }, k: { value: 1 }, viewH: VIEW.h, ...uniforms }, vertexShader: `attribute vec4 seed; uniform float t,k,viewH; varying vec4 v; varying float a; void main(){ ${vertex} gl_PointSize*=viewH/810.; }`, fragmentShader: `varying vec4 v; varying float a; uniform float t,k; void main(){ float d=length(gl_PointCoord-.5)*2.; if(d>1.) discard; ${fragment} }` });
   const p = new THREE.Points(g, m);
   p.frustumCulled = false;
   p.u = m.uniforms;

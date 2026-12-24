@@ -1,5 +1,5 @@
 // BharatCommerce: one point per delivered order, flying between a galaxy, a month skyline, a globe of customers and segment columns.
-import { THREE, P, clamp, lerp, seg, smooth, inOut, pulse, random, panel, stage, dust, FONT } from '../kit.js';
+import { THREE, P, clamp, lerp, seg, smooth, inOut, pulse, random, panel, stage, dust, FONT, VIEW } from '../kit.js';
 
 const N = 96478;          // delivered orders (exact)
 const PEOPLE = 93358;     // customers (exact)
@@ -401,12 +401,12 @@ export default {
       update({ p, t }) {
         const T = calm ? 0 : t;
         aim(p);
-        renderer.getDrawingBufferSize(buffer);
         const half = innerWidth < 760;
         narrow = half;
         geo.setDrawRange(0, half ? N / 2 : N);
         low.setDrawRange(0, half ? 14000 : 34000);
-        U.px.value = buffer.y / 2;
+        renderer.getDrawingBufferSize(buffer);
+        U.px.value = VIEW.h.value / 2;
         const aside = 1 - smooth(seg(p, 0.1, 0.17));
         U.wide.value = buffer.x >= buffer.y ? aside : 0;
         U.tall.value = aside - U.wide.value;

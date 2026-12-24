@@ -127,9 +127,9 @@ async function start() {
   button.hidden = calm;
 
   let last = performance.now();
-  const calmDown = last + 5000;
   let hover = null;
-  let settled = 0;
+  let settled = 0, rest = 0;
+  let looked = 0;
   function tick(now) {
     requestAnimationFrame(tick);
     const gap = now - last;
@@ -144,13 +144,14 @@ async function start() {
     if (paused || calm) {
       // Draw only when something changed.
       const key = `${at.i}|${at.p.toFixed(3)}|${at.fly.toFixed(3)}|${innerWidth}`;
-      if (key === settled) return;
-      settled = key;
+      if (key !== settled) { settled = key; rest = 0; }
+      // Keep drawing for a moment after a change: the picture sharpens over a few dozen frames.
+      if (++rest > 40) return;
     }
     engine.go(at.i, at.p, at.fly);
     engine.frame(paused ? 0.0001 : Math.min(0.05, gap / 1000));
-    if (gap < 200 && now > calmDown) engine.govern(gap); // loading is always bumpy, so judge speed afterwards
-    if (fine.matches) {
+    if (gap < 200) engine.pipe.pace(gap);
+    if (fine.matches && looked++ % 4 === 0) {
       const hit = at.fly < 0.05 && !engine.pointer.over ? engine.pick() : null;
       const s = engine.scenes[at.i];
       const text = hit && s.describe ? s.describe(hit) : null;
