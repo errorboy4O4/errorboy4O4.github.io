@@ -1,362 +1,230 @@
-import { Robot } from './robot.js';
-import { setUpDemos, visitor } from './demos.js';
+// The page: turns scrolling into camera moves, lights the right line of text, and keeps everything usable without 3D.
+const root = document.documentElement;
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
-const $ = (selector, root = document) => root.querySelector(selector);
-const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const canvas = $('#world');
+const acts = $$('.act').map((el) => ({
+  el, scene: el.dataset.scene, beats: $$('.beats li', el), kit: $$('.kit div', el), words: [], top: 0, height: 1,
+}));
 
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const narrow = matchMedia('(max-width: 940px)');
-
-const remember = {
-  get(key) {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key, value) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      /* Private mode: the choice just isn't kept. */
-    }
-  },
-};
-
-const guide = $('.guide');
-const bot = $('.bot');
-const bubble = $('.bubble');
-const progress = $('.track i');
-const header = $('.top');
-const rooms = $$('[data-room]');
-const robot = new Robot($('.bot svg'), { still: calm.matches });
-
-const state = {
-  room: null,
-  paused: remember.get('pakka') === 'paused',
-  hidden: remember.get('pakka') === 'hidden',
-  x: 0,
-  v: 0,
-  target: 0,
-  scale: 1,
-  arriving: null,
-  units: 1,
-};
-
-// ---------- Speech
-
-let bubbleTimer;
-function say(text, { quiet = false } = {}) {
-  clearTimeout(bubbleTimer);
-  if (bubble.textContent === text) {
-    bubble.classList.remove('off');
-    return;
-  }
-  bubble.classList.add('off');
-  bubbleTimer = setTimeout(
-    () => {
-      bubble.textContent = text;
-      bubble.classList.remove('off');
-      if (!quiet) robot.talk(Math.min(3200, text.length * 34));
-    },
-    calm.matches ? 0 : 170,
-  );
-}
-
-// Demos call this to make Pakka react while the visitor uses them.
-function react(pose, text, lamp = '') {
-  if (pose) robot.pose(pose);
-  robot.lamp(lamp);
-  if (pose === 'cheer' || pose === 'stamp') robot.hop(170);
-  if (text) say(text);
-}
-
-// ---------- Layout
-
-function measure() {
-  if (narrow.matches) {
-    robot.svg.setAttribute('viewBox', '-104 -322 208 254');
-    bot.style.transform = '';
-    return;
-  }
-  robot.svg.setAttribute('viewBox', '-175 -325 350 335');
-  const lane = guide.clientWidth;
-  const width = Math.min(lane * 0.92, innerHeight * 0.44);
-  guide.style.setProperty('--bot-w', `${width}px`);
-  state.width = width;
-  state.units = 350 / width;
-  size();
-}
-
-function size() {
-  const big = state.room?.dataset.big ? 1.2 : 1;
-  state.scale = Math.min(big, (guide.clientWidth * 1.12) / state.width);
-  guide.style.setProperty('--bot-h', `${state.width * (335 / 350) * state.scale}px`);
-}
-
-function place() {
-  if (!narrow.matches) {
-    bot.style.transform = `translate3d(${state.x.toFixed(1)}px,0,0) scale(${state.scale})`;
-  }
-}
-
-// ---------- Moving between rooms
-
-function settleIn(room) {
-  robot.pose(room.dataset.pose);
-  robot.lamp('');
-  size();
-  say(room.dataset.line);
-}
-
-// Pakka rolls out and comes back holding whatever the next room needs. The room is
-// read again on arrival, so a fast scroll never plays a queue of old rooms.
-function enter(room) {
-  if (room === state.room) return;
-  const first = state.room === null;
-  state.room = room;
-  if (calm.matches || state.paused || narrow.matches) {
-    state.x = state.target = state.v = 0;
-    settleIn(room);
-    place();
-    if (state.paused) robot.settle();
-    return;
-  }
-  bubble.classList.add('off');
-  const out = guide.clientWidth * 1.25;
-  if (first) {
-    state.x = out;
-    settleIn(room);
-    bubble.classList.add('off');
-    state.target = 0;
-    return;
-  }
-  state.target = out;
-  state.arriving = true;
-}
-
-function currentRoom() {
-  const line = innerHeight * 0.55;
-  let found = rooms[0];
-  for (const room of rooms) if (room.getBoundingClientRect().top <= line) found = room;
-  return found;
-}
-
-let scrollQueued = false;
-function onScroll() {
-  if (scrollQueued) return;
-  scrollQueued = true;
-  requestAnimationFrame(() => {
-    scrollQueued = false;
-    const max = document.documentElement.scrollHeight - innerHeight;
-    progress.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
-    let under = rooms[0];
-    for (const room of rooms) if (room.getBoundingClientRect().top <= header.offsetHeight + 1) under = room;
-    document.documentElement.style.setProperty('--room', `var(--${under.dataset.room})`);
-    enter(currentRoom());
+/* Headlines: each word rises out of its own line and settles from narrow to wide. */
+const heads = $$('.act h2, .more h2').map((h) => {
+  const text = h.textContent;
+  h.setAttribute('aria-label', text);
+  h.innerHTML = '';
+  const words = text.split(' ').flatMap((w, i) => {
+    const o = document.createElement('span');
+    o.className = 'w';
+    o.setAttribute('aria-hidden', 'true');
+    const s = document.createElement('span');
+    s.textContent = w;
+    o.append(s);
+    h.append(...(i ? [' ', o] : [o]));
+    return [s];
+  });
+  return { h, words, shown: -1 };
+});
+function setHead(head, k) {
+  if (Math.abs(head.shown - k) < 0.002) return;
+  head.shown = k;
+  head.words.forEach((s, i) => {
+    const t = clamp(k * (1 + head.words.length * 0.16) - i * 0.16);
+    const e = 1 - (1 - t) ** 4;
+    s.style.setProperty('--y', `${(1 - e) * 112}%`);
+    s.style.setProperty('--r', `${(1 - e) * 7}deg`);
+    s.style.setProperty('--s', `${76 + e * 28}%`);
+    s.style.setProperty('--g', `${Math.round(420 + e * 380)}`);
   });
 }
 
-// ---------- Animation loop
-
-const pointer = { x: 0, y: 0, at: -1e9 };
-let active = performance.now();
-let dozing = false;
-
-// Left alone for a while, Pakka nods off. Any input wakes it.
-function wake() {
-  active = performance.now();
-  if (!dozing) return;
-  dozing = false;
-  robot.pose(state.room.dataset.pose);
-  robot.hop(140);
-  say('I wasn’t asleep.');
-}
-['pointermove', 'pointerdown', 'keydown', 'scroll'].forEach((type) => addEventListener(type, wake, { passive: true }));
-addEventListener(
-  'pointermove',
-  (event) => {
-    pointer.x = event.clientX;
-    pointer.y = event.clientY;
-    pointer.at = performance.now();
-  },
-  { passive: true },
-);
-
-let last = 0;
-let frame = 0;
-let eyes = { x: 0, y: 0, next: 0 };
-
-function gaze(now) {
-  if (now > eyes.next) {
-    const box = bot.getBoundingClientRect();
-    eyes = { x: box.left + box.width / 2, y: box.top + box.height * 0.25, next: now + 250 };
-  }
-  if (now - pointer.at < 2600) {
-    robot.look((pointer.x - eyes.x) / 420, (pointer.y - eyes.y) / 300);
-  } else {
-    robot.look(narrow.matches ? 0 : -0.35 + Math.sin(now / 1900) * 0.3, 0.1);
-  }
+let engine = null;
+let vh = innerHeight;
+function measure() {
+  vh = innerHeight;
+  for (const a of acts) { a.top = a.el.offsetTop; a.height = a.el.offsetHeight; }
 }
 
-function tick(now) {
-  frame = requestAnimationFrame(tick);
-  const dt = Math.min((now - last) / 1000, 0.05);
-  last = now;
-  if (dt <= 0 || !state.room) return;
+const bar = $('.bar i');
+const caption = $('.caption');
+const intro = $('.intro');
+const links = $$('.top nav a[href^="#"]');
+const more = $('.more');
+let current = '';
 
-  if (!narrow.matches) {
-    const before = state.x;
-    const leaving = state.arriving;
-    const k = leaving ? 90 : 62;
-    const c = leaving ? 13 : 14.5;
-    for (let i = 0; i < 4; i += 1) {
-      state.v += (-k * (state.x - state.target) - c * state.v) * (dt / 4);
-      state.x += state.v * (dt / 4);
-    }
-    robot.roll((state.x - before) * state.units, dt);
-    if (leaving && state.x > state.target * 0.86) {
-      state.arriving = null;
-      state.target = 0;
-      state.v = 0;
-      settleIn(state.room);
-      bubble.classList.add('off');
-      clearTimeout(bubbleTimer);
-    }
-    if (!state.arriving && state.target === 0 && Math.abs(state.x) < 40 && bubble.dataset.for !== state.room.id) {
-      bubble.dataset.for = state.room.id;
-      say(state.room.dataset.line);
-    }
-    place();
-  }
-  if (!dozing && !state.arriving && now - active > 45000) {
-    dozing = true;
-    robot.pose('doze');
-    say('Zzz…', { quiet: true });
-  }
-  if (dozing) robot.look(0, 0.6);
-  else gaze(now);
-  robot.tick(dt);
+/** Where are we? Local progress while the words are pinned, flight while the next section slides in. */
+function locate(y) {
+  let i = 0;
+  for (let k = 0; k < acts.length; k++) if (y >= acts[k].top - 1) i = k;
+  const a = acts[i];
+  const pinned = Math.max(1, a.height - vh);
+  const next = acts[i + 1];
+  const leave = a.top + pinned;
+  const arrive = next ? next.top : Infinity;
+  return { i, p: clamp((y - a.top) / pinned), fly: next ? clamp((y - leave) / (arrive - leave)) : 0 };
 }
 
-function run() {
-  cancelAnimationFrame(frame);
-  if (state.paused || state.hidden || calm.matches || document.hidden) return;
-  last = performance.now();
-  frame = requestAnimationFrame(tick);
-}
-
-// ---------- Controls
-
-const pauseButton = $('[data-act="pause"]');
-
-function applyControls() {
-  document.documentElement.classList.toggle('no-guide', state.hidden);
-  pauseButton.textContent = state.paused ? 'Play' : 'Pause';
-  pauseButton.setAttribute('aria-label', state.paused ? 'Play Pakka’s animation' : 'Pause Pakka’s animation');
-  if (state.paused) {
-    if (state.arriving) {
-      state.arriving = null;
-      settleIn(state.room);
-    }
-    state.x = state.target = state.v = 0;
-    place();
-    robot.settle();
-    if (state.room) say(state.room.dataset.line, { quiet: true });
+function words(at, y) {
+  bar.style.transform = `scaleX(${clamp(y / Math.max(1, root.scrollHeight - vh))})`;
+  const a = acts[at.i];
+  const n = a.beats.length;
+  a.beats.forEach((li, k) => {
+    li.classList.toggle('on', k === Math.min(n - 1, Math.floor(at.p * n)));
+    li.style.setProperty('--fill', clamp(at.p * n - k));
+  });
+  a.kit.forEach((d) => d.classList.toggle('on', at.p * 4 >= +d.dataset.beat));
+  if (at.i === 0 && caption) {
+    const k = clamp((at.p - 0.12) / 0.2);
+    intro.style.opacity = 1 - k;
+    intro.style.transform = `translateY(${-k * 40}px)`;
+    intro.style.visibility = k === 1 ? 'hidden' : '';
+    caption.style.opacity = clamp((at.p - 0.5) / 0.2);
   }
-  run();
+  for (const head of heads) {
+    const r = head.h.getBoundingClientRect();
+    if (r.top > vh * 1.1 || r.bottom < -80) { if (r.top > vh) setHead(head, 0); continue; }
+    setHead(head, clamp((vh * 0.96 - r.top) / (vh * 0.34)));
+  }
+  // Plain text scrolls under the menu only in the solid section, so the menu gets a solid back there.
+  const m = more.getBoundingClientRect();
+  const covered = m.top < 80 && m.bottom > 80;
+  root.classList.toggle('solid', covered);
+  const id = covered ? 'support' : at.fly > 0.6 && acts[at.i + 1] ? acts[at.i + 1].el.id : a.el.id;
+  if (id !== current) {
+    current = id;
+    const group = ['support', 'teacher', 'research', 'dineflow', 'orders'].includes(id) ? '#support' : `#${id}`;
+    links.forEach((l) => (l.getAttribute('href') === group ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')));
+  }
 }
 
-pauseButton.addEventListener('click', () => {
-  state.paused = !state.paused;
-  remember.set('pakka', state.paused ? 'paused' : 'on');
-  applyControls();
-});
+const flat = () => { root.classList.add('flat'); root.classList.remove('gl'); heads.forEach((h) => setHead(h, 1)); measure(); };
 
-$('[data-act="hide"]').addEventListener('click', () => {
-  state.hidden = true;
-  remember.set('pakka', 'hidden');
-  applyControls();
-  $('.recall').focus();
-});
+function webgl() {
+  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
+}
 
-$('.recall').addEventListener('click', () => {
-  state.hidden = false;
-  remember.set('pakka', state.paused ? 'paused' : 'on');
-  applyControls();
+const button = $('#motion');
+let paused = false;
+const tip = $('#tip');
+
+async function start() {
+  root.classList.add('gl');
   measure();
-  $('[data-act="hide"]').focus();
-});
+  const [{ createEngine }] = await Promise.all([
+    import('./engine.js'),
+    document.fonts.load('700 40px "Mona Sans"').catch(() => 0),
+  ]);
+  // The opening loads first; the rest arrive while the visitor reads it.
+  const calm = still.matches;
+  const load = (name) => import(`./scenes/${name}.js`).then((m) => m.default);
+  const names = acts.map((a) => a.scene);
+  const defs = await Promise.all(names.map(load));
+  engine = createEngine(canvas, defs, { calm });
+  window.engine = engine;
+  button.hidden = calm;
 
-// ---------- Contact: nothing opens until the visitor approves
-
-const draft = $('#draft');
-const mailStatus = $('#mail-status');
-let edited = false;
-
-function writeDraft() {
-  if (edited) return;
-  const seen = ['I had a look round your portfolio.'];
-  if (visitor.refused > 0) {
-    seen.push(`Pakka turned down ${visitor.refused === 1 ? 'my refund' : `${visitor.refused} of my refund requests`}.`);
+  let last = performance.now();
+  let hover = null;
+  let settled = 0;
+  function tick(now) {
+    requestAnimationFrame(tick);
+    const gap = now - last;
+    last = now;
+    if (document.hidden) return;
+    const y = scrollY;
+    const at = locate(y);
+    words(at, y);
+    // Nothing to draw while the solid "more" section covers the whole window.
+    const r = more.getBoundingClientRect();
+    if (r.top <= 0 && r.bottom >= vh) return;
+    if (paused || calm) {
+      // Draw only when something changed.
+      const key = `${at.i}|${at.p.toFixed(3)}|${at.fly.toFixed(3)}|${innerWidth}`;
+      if (key === settled) return;
+      settled = key;
+    }
+    engine.go(at.i, at.p, at.fly);
+    engine.frame(paused ? 0.0001 : Math.min(0.05, gap / 1000));
+    if (gap < 200) engine.govern(gap);
+    if (fine.matches) {
+      const hit = at.fly < 0.05 && !engine.pointer.over ? engine.pick() : null;
+      const s = engine.scenes[at.i];
+      const text = hit && s.describe ? s.describe(hit) : null;
+      if (text !== hover) {
+        hover = text;
+        tip.classList.toggle('on', !!text);
+        root.style.cursor = text && s.press ? 'pointer' : '';
+        if (text) tip.textContent = text;
+      }
+    }
   }
-  if (visitor.foundLie) seen.push('I also found a false sentence your grounding check lets through.');
-  draft.value = `Hi Kaushik,\n\n${seen.join(' ')}\n\nI’d like to talk about a role on my team.\n\nThanks,\n`;
+  requestAnimationFrame(tick);
+  engine.warm();
+
+  addEventListener('resize', () => { measure(); engine.resize(); settled = 0; });
+  addEventListener('pointermove', (e) => {
+    const q = engine.pointer;
+    q.tx = (e.clientX / innerWidth) * 2 - 1;
+    q.ty = (e.clientY / innerHeight) * 2 - 1;
+    q.ndc.set(q.tx, -q.ty);
+    q.over = !!e.target.closest?.('a,button,.more');
+    const w = innerWidth - e.clientX < 320;
+    tip.style.transform = `translate(${e.clientX + (w ? -16 : 18)}px, ${e.clientY + 18}px)${w ? ' translateX(-100%)' : ''}`;
+  }, { passive: true });
+  addEventListener('click', (e) => {
+    if (e.target.closest('a,button')) return;
+    engine.pointer.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    const s = engine.scenes[engine.state.i];
+    if (!s.press || !engine.pick()) return;
+    s.press();
+    // Pressing Approve early plays the payout by scrolling to it.
+    const a = acts[engine.state.i];
+    const to = a.top + (a.height - vh) * 0.985;
+    if (scrollY < to - 40) scrollTo({ top: to, behavior: engine.calm ? 'auto' : 'smooth' });
+  });
+  canvas.addEventListener('webglcontextlost', flat);
+  still.addEventListener('change', () => location.reload());
 }
 
-draft.addEventListener('input', () => {
-  edited = true;
+button.addEventListener('click', () => {
+  paused = !paused;
+  button.textContent = paused ? 'Play motion' : 'Pause motion';
 });
 
-$('#approve-mail').addEventListener('click', () => {
-  react('mail', 'Approved. It’s open in your mail app, and you press send.', 'yes');
-  mailStatus.textContent = 'Approved. Your mail app should open with this draft.';
-  const subject = encodeURIComponent('Your portfolio');
-  location.href = `mailto:kaushikgaur404@gmail.com?subject=${subject}&body=${encodeURIComponent(draft.value)}`;
-});
-
-$('#reject-mail').addEventListener('click', () => {
-  react('rest', 'Fair enough. Nothing was opened or sent.', 'no');
-  mailStatus.textContent = 'Rejected. Nothing was opened or sent.';
-});
-
-// ---------- Start
-
-if (remember.get('met')) {
-  rooms[0].dataset.line = 'You came back! Still sure? Scroll, and I’ll show you round again.';
+/* Screenshot that follows the pointer over the project list. */
+const shot = $('.shot');
+const img = $('img', shot);
+if (fine.matches) {
+  let sx = 0, sy = 0;
+  $$('.rows a').forEach((a) => {
+    a.addEventListener('pointerenter', () => {
+      if (!a.dataset.shot) return;
+      img.src = a.dataset.shot;
+      shot.classList.add('on');
+    });
+    a.addEventListener('pointerleave', () => shot.classList.remove('on'));
+    a.addEventListener('pointermove', (e) => {
+      const h = shot.offsetHeight;
+      const x = Math.min(e.clientX + 30, innerWidth - shot.offsetWidth - 20);
+      shot.style.transform = `translate(${x}px, ${clamp(e.clientY - h - 24, 74, innerHeight - h - 10)}px)`;
+      img.style.setProperty('--ry', `${clamp((e.clientX - sx) * 0.8, -16, 16)}deg`);
+      img.style.setProperty('--rx', `${clamp((sy - e.clientY) * 0.8, -12, 12)}deg`);
+      sx = e.clientX; sy = e.clientY;
+    });
+  });
+  /* Buttons lean toward the pointer. */
+  if (!still.matches) $$('.btn').forEach((b) => {
+    b.addEventListener('pointermove', (e) => {
+      const r = b.getBoundingClientRect();
+      b.style.setProperty('--x', `${(e.clientX - r.left - r.width / 2) * 0.16}px`);
+      b.style.setProperty('--yy', `${(e.clientY - r.top - r.height / 2) * 0.28}px`);
+    });
+    b.addEventListener('pointerleave', () => { b.style.setProperty('--x', '0px'); b.style.setProperty('--yy', '0px'); });
+  });
 }
-remember.set('met', '1');
 
-setUpDemos({ react, calm, onChange: writeDraft });
-writeDraft();
-
-addEventListener('scroll', onScroll, { passive: true });
-addEventListener('resize', () => {
-  measure();
-  onScroll();
-});
-narrow.addEventListener('change', () => {
-  state.x = state.target = state.v = 0;
-  state.arriving = null;
-  measure();
-  place();
-  if (state.room) settleIn(state.room);
-});
-calm.addEventListener('change', () => {
-  robot.still = calm.matches;
-  if (calm.matches) {
-    state.arriving = null;
-    state.x = state.target = state.v = 0;
-    place();
-    if (state.room) settleIn(state.room);
-    robot.settle();
-  }
-  run();
-});
-document.addEventListener('visibilitychange', run);
-
-guide.classList.add('on');
-measure();
-applyControls();
-onScroll();
+if (webgl()) start().catch((e) => { console.error(e); flat(); });
+else flat();

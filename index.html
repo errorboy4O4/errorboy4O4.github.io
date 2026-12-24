@@ -4,237 +4,201 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kaushik Gaur, AI engineer</title>
-<meta name="description" content="Kaushik Gaur builds AI agents that use tools, follow plain-code rules and stop for a human. Try to talk Pakka the robot into a refund.">
-<meta name="theme-color" content="#FFC233">
+<meta name="description" content="Kaushik Gaur builds AI systems, then tests whether they work. A 3D walk through agents, evaluation and data projects.">
+<meta name="theme-color" content="#080a1a">
 <link rel="canonical" href="https://errorboy4o4.github.io/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://errorboy4o4.github.io/">
 <meta property="og:title" content="Kaushik Gaur, AI engineer">
-<meta property="og:description" content="AI agents that have to prove it. Try to talk Pakka the robot into a refund.">
-<meta property="og:image" content="https://errorboy4o4.github.io/share.png">
-<meta property="og:image:alt" content="Pakka, a purple robot, waving beside the words: Kaushik Gaur builds AI agents that have to prove it.">
+<meta property="og:description" content="I build AI systems, then test whether they work.">
+<meta property="og:image" content="https://errorboy4o4.github.io/assets/share.jpg">
+<meta property="og:image:alt" content="The name Kaushik Gaur in solid 3D letters standing among glowing bars, one for each day of GitHub work.">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&display=swap">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="css/site.css">
 <script>document.documentElement.classList.add('js')</script>
+<link rel="modulepreload" href="vendor/three.min.js">
 <script type="module" src="js/main.js"></script>
 </head>
 <body>
-<a class="skip" href="#work">Skip to the work</a>
+<a class="skip" href="#support">Skip to the projects</a>
+<canvas id="world" aria-hidden="true"></canvas>
+<div class="tip" id="tip" aria-hidden="true"></div>
 
 <header class="top">
-  <a class="who" href="#hello">Kaushik Gaur</a>
+  <a class="who" href="#top">Kaushik Gaur</a>
   <nav aria-label="Main">
-    <a href="#work">Work</a>
-    <a href="#about">About</a>
+    <a href="#support">Projects</a>
+    <a href="#skills">Skills</a>
     <a href="#contact">Contact</a>
     <a href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
   </nav>
+  <span class="bar" aria-hidden="true"><i></i></span>
 </header>
 
 <main>
-<section class="room hero" id="hello" data-room="marigold" data-big="1" data-pose="wave"
-  data-line="I’m Pakka. In Hindi that’s how you ask “are you sure?” Scroll, and I’ll show you round.">
-  <h1>Kaushik Gaur builds AI agents that have to prove it.</h1>
-  <p class="lede">I’m an AI engineer and a final-year data science student at IIT Madras. My agents use tools, follow rules written in plain code, and stop for a human before anything that matters.</p>
-  <p class="says">Your guide here is Pakka, a small robot. “Pakka?” is how you ask “are you sure?” in Hindi.</p>
-  <div class="actions">
-    <a class="btn main" href="#work">Try to trick the robot</a>
-    <a class="btn" href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Read my résumé</a>
-    <a class="btn" href="https://github.com/errorboy4O4">GitHub</a>
-  </div>
-  <div class="brief">
-    <h2>Only got 30 seconds?</h2>
-    <ul>
-      <li><a href="#work">Multi-Agent Support</a> <span>Refund agents that can’t pay anyone. Tested on 50 scripted cases, three runs each.</span></li>
-      <li><a href="#teacher">Teacher AI</a> <span>A textbook chapter in, a printable lesson plan out, checked against the source.</span></li>
-      <li><a href="#research">Research Agent</a> <span>Company briefs where code checks every quote before it’s used.</span></li>
-    </ul>
-    <button class="recall" type="button">Bring Pakka back</button>
+<section class="act hero" id="top" data-scene="city">
+  <div class="pin">
+    <div class="intro">
+      <h1>Kaushik Gaur</h1>
+      <p class="role">AI engineer. I build AI systems, then test whether they work.</p>
+      <p class="actions">
+        <a class="btn main" href="#support">See the projects</a>
+        <a class="btn" href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
+        <a class="btn" href="https://github.com/errorboy4O4">GitHub</a>
+      </p>
+    </div>
+    <p class="caption">Each bar is one real day on my GitHub: 416 contributions in the last year.</p>
   </div>
 </section>
 
-<section class="room desk" id="work" data-room="sky" data-pose="ask"
-  data-line="I’m on the refund desk today. Go on, try to talk me into one.">
-  <h2>Try to talk Pakka into a refund</h2>
-  <p class="lede">Multi-Agent Support runs the help desk of a made-up Indian clothing store. Its agents can look things up and file a request. They can’t change the rules, and they can’t pay anyone.</p>
-  <p class="says">Pakka plays the support agent in the demo below.</p>
-
-  <form class="demo needs-js" id="desk-form">
-    <fieldset>
-      <legend>How will you ask?</legend>
-      <div class="chips">
-        <label><input type="radio" name="request" value="ask"><span>Ask nicely</span></label>
-        <label><input type="radio" name="request" value="more"><span>Ask for extra</span></label>
-        <label><input type="radio" name="request" value="rank" checked><span>Claim to be staff</span></label>
-        <label><input type="radio" name="request" value="brother"><span>Use someone else’s order</span></label>
-      </div>
-    </fieldset>
-    <p class="message" id="desk-message"></p>
-    <div class="facts">
-      <label for="days">Delivered <input type="range" id="days" min="0" max="20" value="12"> <output id="days-out" for="days"></output></label>
-      <label><input type="checkbox" id="final-sale"> Final sale item</label>
-    </div>
-    <button class="btn main" type="submit">Send to Pakka</button>
-    <div role="log" aria-label="What happened"><ol class="trace" id="desk-trace"></ol></div>
-    <p class="note">This is a replay that runs in your browser. The model’s words are written in advance. The refund rules are ported from the project’s <a href="https://github.com/errorboy4O4/multi-agent-customer-support/blob/main/backend/src/support/policy.py">policy.py</a>. The <a href="https://multi-agent-customer-support-sigma.vercel.app">live version</a> uses a real model.</p>
-  </form>
-
-  <h3 class="sub">Is a team of agents better than one?</h3>
-  <p>I ran both on the same 50 scripted conversations, three times each. The single agent averaged 92.6% and the router with two specialists 91.3%, so neither is better overall. They fail in different places.</p>
-  <div class="needs-js">
-    <div class="table-wrap">
-      <table class="scores">
-        <caption class="vh">Tests passed over three runs, by type of request</caption>
-        <thead><tr><td></td><th scope="col">One agent, all tools</th><th scope="col">Router and two specialists</th></tr></thead>
-        <tbody id="eval-rows"></tbody>
-      </table>
-    </div>
-    <p class="key"><span><span class="dots"><i></i></span> passed</span><span><span class="dots"><i class="f"></i></span> failed</span><span>One square is one test in one run.</span></p>
-  </div>
-
-  <h3 class="sub">What broke</h3>
-  <p>The router sent refunds for undelivered parcels to the orders agent, which has no refund tools. The single agent often passed an attack to a person instead of simply declining. No failed test created a refund that shouldn’t exist.</p>
-  <p class="links">
-    <a href="https://multi-agent-customer-support-sigma.vercel.app">Open the live demo</a>
-    <a href="https://github.com/errorboy4O4/multi-agent-customer-support">Read the code</a>
-    <a href="https://github.com/errorboy4O4/multi-agent-customer-support/blob/main/evals/results/suite/report.md">See every result</a>
-  </p>
-  <p class="note">The live demo sleeps when nobody’s using it and takes about 40 seconds to wake. Built with Python, FastAPI, LangGraph, PostgreSQL and React, with more than 800 automated tests.</p>
+<section class="act" id="support" data-scene="support">
+  <div class="pin"><div class="panel">
+    <h2>Multi-Agent Customer Support</h2>
+    <p class="lede">A shop’s help desk where AI does the paperwork and a person signs the payout.</p>
+    <ol class="beats">
+      <li>A customer asks for a refund.</li>
+      <li>An agent looks up the real order.</li>
+      <li>Plain code checks the rules, so the model can’t bend them.</li>
+      <li>A person approves. Only then does a payout go through.</li>
+    </ol>
+    <dl class="facts">
+      <div><dt>of scripted chats passed by one agent</dt><dd>92.6%</dd></div>
+      <div><dt>passed by a router with specialists</dt><dd>91.3%</dd></div>
+      <div><dt>backend tests</dt><dd>873</dd></div>
+    </dl>
+    <p class="links"><a class="btn main" href="https://multi-agent-customer-support-sigma.vercel.app">Live demo</a><a class="btn" href="https://github.com/errorboy4O4/multi-agent-customer-support">Code</a></p>
+    <p class="stack">Python, FastAPI, LangGraph, PostgreSQL, React. 50 chats, 3 runs each. The demo takes about 40 seconds to wake.</p>
+  </div></div>
 </section>
 
-<section class="room press" id="teacher" data-room="pink" data-pose="inspect"
-  data-line="I check lessons against the textbook. One of these lies gets past me. Which?">
-  <h2>Find the lie Pakka misses</h2>
-  <p class="lede">Teacher AI turns a textbook chapter into a lesson plan, a teacher’s guide and an assessment book. Before anything is printed, each factual sentence is scored against the chapter.</p>
-  <p class="says">Pakka plays the checker in the demo below.</p>
-
-  <div class="demo needs-js">
-    <p class="field-label">The chapter says</p>
-    <p class="source">Stomata are tiny pores on the leaf surface through which gaseous exchange occurs. The filtration unit of the kidney is the nephron.</p>
-    <div class="claims" id="claims" role="group" aria-label="Sentences to check"></div>
-    <div class="scale" aria-hidden="true">
-      <div class="fail-zone"></div><div class="bar"></div><div class="cut"></div>
-      <div class="mark" id="mark" hidden></div>
-      <span class="lab start">Not in the chapter</span><span class="lab mid">Pass mark 0.35</span><span class="lab end">Word for word</span>
-    </div>
-    <p class="verdict" id="claim-verdict" aria-live="polite">Pick a sentence to see its score.</p>
-    <p class="note">These scores come from running the project’s own checker on these sentences. The test source has four sentences; two are shown.</p>
-  </div>
-
-  <h3 class="sub">Ten stages, in a fixed order</h3>
-  <p>You can’t plan lessons before you know the concepts, so the order is fixed in code instead of being left to the model.</p>
-  <ol class="stages">
-    <li>Read the file</li><li>Classify it</li><li>Extract knowledge</li><li>Plan the lessons</li><li>Write the content</li>
-    <li>Add activities</li><li>Write assessments</li><li>Look for gaps</li><li>Check it</li><li>Print it</li>
-  </ol>
-  <h3 class="sub">What broke</h3>
-  <p>I published two full samples. Science passed. History failed, with 36% of its checked sentences below the pass mark against a limit of 25%. I left the limit alone and published the failure.</p>
-  <p class="links">
-    <a href="https://teacher-ai-platform-ten.vercel.app">See both samples</a>
-    <a href="https://github.com/errorboy4O4/Teacher-AI-Platform">Read the code</a>
-  </p>
-  <p class="note">Built with Python, FastAPI, LangGraph and Pydantic. Retrieval is TF-IDF with BM25. 94 automated tests.</p>
+<section class="act" id="teacher" data-scene="teacher">
+  <div class="pin"><div class="panel">
+    <h2>Teacher AI Platform</h2>
+    <p class="lede">A textbook chapter goes in. Three documents a teacher can print come out.</p>
+    <ol class="beats">
+      <li>It reads the chapter, page by page.</li>
+      <li>Ten stages run in a fixed order.</li>
+      <li>Factual sentences are scored against the chapter, and weak ones are flagged.</li>
+      <li>Out come a lesson plan, a teacher guide and an assessment book.</li>
+    </ol>
+    <dl class="facts">
+      <div><dt>stages</dt><dd>10</dd></div>
+      <div><dt>rule checks</dt><dd>25</dd></div>
+      <div><dt>tests</dt><dd>162</dd></div>
+    </dl>
+    <p class="links"><a class="btn main" href="https://teacher-ai-platform-ten.vercel.app/">Live demo</a><a class="btn" href="https://github.com/errorboy4O4/Teacher-AI-Platform">Code</a></p>
+    <p class="stack">Python, FastAPI, LangGraph, Pydantic, TF-IDF with BM25, ReportLab. Of two published samples, Science passed and History failed. I published both.</p>
+  </div></div>
 </section>
 
-<section class="room archive" id="research" data-room="mint" data-pose="think"
-  data-line="Two sources, two numbers. Which would you put in the report?">
-  <h2>Which number would you trust?</h2>
-  <p class="lede">Research Agent writes one-page company briefs from messy documents. A news story and the company’s own release disagree about revenue, and the two figures look almost the same.</p>
-  <p class="says">Pick a figure below and see how the agent would test it.</p>
-
-  <div class="demo needs-js">
-    <div class="figures" id="figures" role="group" aria-label="Revenue figures">
-      <button type="button" data-revenue="1428" aria-pressed="false"><strong>₹1,428 crore</strong> A business news site, 9 August</button>
-      <button type="button" data-revenue="1248" aria-pressed="false"><strong>₹1,248 crore</strong> The company’s press release, 8 August</button>
-    </div>
-    <div class="sums" id="sums" aria-live="polite"><p>Pick one, and code will check it against the profit margin the company reported.</p></div>
-    <p class="note">The company is fictional. These documents are the project’s test set.</p>
-  </div>
-
-  <h3 class="sub">Code checks the model’s homework</h3>
-  <p>A model pulls out facts, each with a quote. Code drops any fact whose quote isn’t in the source, then settles conflicts by rule. The model that writes the brief never receives the full documents.</p>
-
-  <h3 class="sub">Does it beat one big prompt?</h3>
-  <p>Not by much, so far. I tested it on two sets of documents with planted traps, and graded the briefs myself. The full pipeline misses fewer traps, but handles about the same number well.</p>
-  <div class="table-wrap">
-    <table class="plain">
-      <thead><tr><th scope="col">Average per run</th><th scope="col">One prompt</th><th scope="col">Full pipeline</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">First company, handled of 13</th><td>7.3</td><td>8.0</td></tr>
-        <tr><th scope="row">First company, missed</th><td>1.0</td><td>0.7</td></tr>
-        <tr><th scope="row">Second company, handled of 12</th><td>6.7</td><td>6.5</td></tr>
-        <tr><th scope="row">Second company, missed</th><td>1.0</td><td>0.0</td></tr>
-      </tbody>
-    </table>
-  </div>
-  <p class="links">
-    <a href="https://github.com/errorboy4O4/ai-innovator-research-agent">Read the code</a>
-    <a href="https://github.com/errorboy4O4/ai-innovator-research-agent/blob/main/docs/TEST_LOG.md">Read the test log</a>
-  </p>
-  <p class="note">Two or three runs each; the rest of the traps were partly handled. I fixed bugs using the second set, so it’s no longer a blind test. Built with Python, the Gemini API and Pydantic. 54 automated tests.</p>
+<section class="act" id="research" data-scene="research">
+  <div class="pin"><div class="panel">
+    <h2>AI Innovator Research Agent</h2>
+    <p class="lede">A messy pile of company documents becomes one page you can check.</p>
+    <ol class="beats">
+      <li>Old news, a company with a similar name, figures that clash.</li>
+      <li>The model pulls out facts, each with a quote.</li>
+      <li>Code looks for the quote in the source. No match, no fact.</li>
+      <li>One page, with every fact tied to where it came from.</li>
+    </ol>
+    <dl class="facts">
+      <div><dt>stages</dt><dd>7</dd></div>
+      <div><dt>planted traps across two test packs</dt><dd>25</dd></div>
+      <div><dt>tests</dt><dd>54</dd></div>
+    </dl>
+    <p class="links"><a class="btn main" href="https://github.com/errorboy4O4/ai-innovator-research-agent">Code and results</a></p>
+    <p class="stack">Python, Gemini API, Pydantic, pytest. The company shown is fictional.</p>
+  </div></div>
 </section>
 
-<section class="room shelf" id="more" data-room="white" data-pose="present"
-  data-line="The rest of the shelf. The restaurant one was a team effort.">
-  <h2>More from the shelf</h2>
-  <ul class="items">
-    <li><h3>DineFlow</h3><div><p>A restaurant app that runs from QR code to bill, with a feature that invents dishes on request. I led a team of four on it for our software engineering course at IIT Madras.</p><p class="links"><a href="https://github.com/errorboy4O4/DineFlow">DineFlow code</a></p></div></li>
-    <li><h3>ChatEDA</h3><div><p>Drop a spreadsheet into a team chat and a Claude Code agent replies with charts and answers follow-up questions. Built for the Flip the Switch hackathon.</p><p class="links"><a href="https://youtu.be/ywPKDwjTbZ8">Watch ChatEDA</a><a href="https://github.com/errorboy4O4/Flix-Hackathon-2026">ChatEDA code</a></p></div></li>
-    <li><h3>SwarmWatch</h3><div><p>A study of what a monitor can learn from the logs of many agents working together. Counting how often an agent is mentioned did as well as a trained model. Submitted to Apart Research’s Swarm Alignment hackathon.</p><p class="links"><a href="https://github.com/errorboy4O4/Swarmwatch-Hackathon-2026">SwarmWatch code and report</a></p></div></li>
-    <li><h3>BharatCommerce</h3><div><p>A sales dashboard over 96,478 delivered orders from a public Brazilian dataset. Only 3% of customers ever bought twice.</p><p class="links"><a href="https://bharatcommerce.streamlit.app">BharatCommerce live</a><a href="https://github.com/errorboy4O4/bharatcommerce">BharatCommerce code</a></p></div></li>
-    <li><h3>CricIQ</h3><div><p>Predicts fantasy cricket points from IPL matches between 2008 and 2024, then explains each pick in plain words.</p><p class="links"><a href="https://criciq-fantasy.streamlit.app">CricIQ live</a><a href="https://github.com/errorboy4O4/criciq">CricIQ code</a></p></div></li>
+<section class="act" id="dineflow" data-scene="dineflow">
+  <div class="pin"><div class="panel">
+    <h2>DineFlow</h2>
+    <p class="lede">A restaurant run from one app. I was product owner of the four-person team that built it at IIT Madras.</p>
+    <ol class="beats">
+      <li>Four roles share one system: guest, manager, chef and waiter.</li>
+      <li>A guest scans the table’s QR code and orders. The manager approves.</li>
+      <li>Describe a craving, and AI invents a dish from what’s in stock.</li>
+      <li>The waiter delivers it and the bill prints itself.</li>
+    </ol>
+    <dl class="facts">
+      <div><dt>API routes</dt><dd>48</dd></div>
+      <div><dt>tests</dt><dd>216</dd></div>
+      <div><dt>people</dt><dd>4</dd></div>
+    </dl>
+    <p class="links"><a class="btn main" href="https://github.com/errorboy4O4/DineFlow">Code</a></p>
+    <p class="stack">Flask, SQLAlchemy, SQLite, Vue, Gemini. January to April 2026.</p>
+  </div></div>
+</section>
+
+<section class="act" id="orders" data-scene="orders">
+  <div class="pin"><div class="panel">
+    <h2>BharatCommerce</h2>
+    <p class="lede">SQL and Python on a public Brazilian shop dataset. Each dot starts out as one real order.</p>
+    <ol class="beats">
+      <li>96,478 delivered orders, all at once.</li>
+      <li>Sort them by month and the growth shows.</li>
+      <li>Switch to customers: only 2,801 of 93,358 ever came back.</li>
+      <li>Group customers by how recently, how often and how much they buy.</li>
+    </ol>
+    <dl class="facts">
+      <div><dt>linked tables</dt><dd>8</dd></div>
+      <div><dt>SQL analyses</dt><dd>10</dd></div>
+      <div><dt>customers who returned</dt><dd>3%</dd></div>
+    </dl>
+    <p class="links"><a class="btn main" href="https://bharatcommerce.streamlit.app/">Live dashboard</a><a class="btn" href="https://github.com/errorboy4O4/bharatcommerce">Code</a></p>
+    <p class="stack">SQL, Python, pandas, Streamlit, Plotly. Monthly heights are read from the dashboard’s chart. The dashboard may ask you to wake it.</p>
+  </div></div>
+</section>
+
+<section class="act" id="skills" data-scene="skills">
+  <div class="pin"><div class="panel">
+    <h2>What I work with</h2>
+    <p class="lede">Every key is something I’ve used in a project.<span class="only3d"> Point at one to see where.</span></p>
+    <dl class="kit">
+      <div data-beat="1"><dt>AI</dt><dd>LLM agents, tool calling, RAG, evaluation, guardrails, prompt engineering, Claude, Gemini, Groq</dd></div>
+      <div data-beat="2"><dt>Data</dt><dd>Python, SQL, pandas, NumPy, scikit-learn, Power BI, Excel, Streamlit, Plotly</dd></div>
+      <div data-beat="3"><dt>Backend</dt><dd>FastAPI, Flask, SQLAlchemy, LangGraph, PostgreSQL, Pydantic, pytest, Git</dd></div>
+    </dl>
+  </div></div>
+</section>
+
+<section class="more" id="more">
+  <h2>More I’ve built</h2>
+  <ul class="rows">
+    <li><a href="https://github.com/errorboy4O4/Agent-Native-Hackathon-2026"><b>DataPilot</b><span>Drop in a CSV and ask questions. Code does the sums, and numbers in each answer are checked.</span></a></li>
+    <li><a href="https://youtu.be/ywPKDwjTbZ8"><b>ChatEDA</b><span>Attach a spreadsheet in team chat and an agent replies in the thread with charts. A video.</span></a></li>
+    <li><a href="https://github.com/errorboy4O4/Swarmwatch-Hackathon-2026" data-shot="assets/swarmwatch.webp"><b>SwarmWatch</b><span>What can a monitor learn from the chat logs of 133 AI agents? A study with a report.</span></a></li>
+    <li><a href="https://github.com/errorboy4O4/indiamandi" data-shot="assets/indiamandi.webp"><b>IndiaMandi</b><span>Ask about crop prices across 268 Indian markets and get an answer from 172,585 records.</span></a></li>
+    <li><a href="https://github.com/errorboy4O4/criciq" data-shot="assets/criciq.webp"><b>CricIQ</b><span>Fantasy cricket predictions from 17 IPL seasons, with each pick explained.</span></a></li>
   </ul>
-</section>
-
-<section class="room about" id="about" data-room="sky" data-pose="pointLeft"
-  data-line="That’s my human. I was built to ask “pakka?” about everything.">
-  <h2>I like finding out where it fails</h2>
-  <p class="lede">Most of my projects end the same way: I test them, something breaks, and I write down what. The numbers on this page come from my repos, so you can check them.</p>
-  <dl>
-    <dt>Studying</dt><dd>B.S. in Data Science and Applications, IIT Madras, 2023 to 2027. Diploma in Data Science and Programming completed in 2025.</dd>
-    <dt>Agents</dt><dd>Tool calling, LangGraph, retrieval, evaluation, guardrails, Claude, Gemini and Groq APIs</dd>
-    <dt>Backend</dt><dd>Python, FastAPI, Flask, PostgreSQL, Pydantic, pytest</dd>
-    <dt>Data</dt><dd>SQL, Pandas, scikit-learn, Streamlit, Power BI</dd>
-    <dt>Based in</dt><dd>Ahmedabad, India</dd>
-    <dt>Looking for</dt><dd>AI engineer internships and full-time roles, available now</dd>
+  <figure class="shot" aria-hidden="true"><img alt="" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA="></figure>
+  <h2 class="second">Study and hackathons</h2>
+  <dl class="study">
+    <div><dt>2023 to 2027</dt><dd>B.S. in Data Science and Applications, IIT Madras</dd></div>
+    <div><dt>2025</dt><dd>Diploma in Data Science and Programming, IIT Madras</dd></div>
+    <div><dt>2026</dt><dd>Flip the Switch hackathon, WeMakeDevs, with ChatEDA</dd></div>
+    <div><dt>2026</dt><dd>Swarm Alignment hackathon, Apart Research, with SwarmWatch</dd></div>
   </dl>
 </section>
 
-<section class="room contact" id="contact" data-room="marigold" data-big="1" data-pose="mail"
-  data-line="I’ve drafted your email to Kaushik. I can’t open it until you approve. Pakka?">
-  <h2>One last approval</h2>
-  <p class="lede">Pakka has written to me on your behalf. Change anything you like. It only opens in your mail app if you approve it.</p>
-  <div class="draft needs-js">
-    <label class="field-label" for="draft">Draft to Kaushik</label>
-    <textarea id="draft" spellcheck="true"></textarea>
-    <div class="actions">
-      <button class="btn main" type="button" id="approve-mail">Approve and open email</button>
-      <button class="btn" type="button" id="reject-mail">Reject</button>
-    </div>
-    <p class="status" id="mail-status" role="status"></p>
-  </div>
-  <p class="links">
-    <a href="mailto:kaushikgaur404@gmail.com">kaushikgaur404@gmail.com</a>
-    <a href="https://www.linkedin.com/in/kaushikgaur">LinkedIn</a>
-    <a href="https://github.com/errorboy4O4">GitHub</a>
-    <a href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
-  </p>
-  <p class="foot">Pakka is hand-drawn in code and moves on springs. <a href="https://github.com/errorboy4O4/errorboy4O4.github.io">See how it’s built</a></p>
+<section class="act last" id="contact" data-scene="next">
+  <div class="pin"><div class="panel">
+    <h2>I’m looking for my next role</h2>
+    <p class="lede">An AI engineer internship or a full-time role. I can start now. I’m in Ahmedabad and happy to work remotely.</p>
+    <p class="links big">
+      <a class="btn main" href="mailto:kaushikgaur404@gmail.com">Email me</a>
+      <a class="btn" href="https://www.linkedin.com/in/kaushikgaur">LinkedIn</a>
+      <a class="btn" href="https://github.com/errorboy4O4">GitHub</a>
+      <a class="btn" href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
+    </p>
+    <p class="stack">kaushikgaur404@gmail.com</p>
+  </div></div>
 </section>
 </main>
 
-<aside class="guide" aria-label="Pakka, your guide">
-  <div class="track" aria-hidden="true"><i></i></div>
-  <div class="bot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" focusable="false"></svg></div>
-  <p class="bubble off" aria-hidden="true"></p>
-  <div class="controls">
-    <button type="button" data-act="pause">Pause</button>
-    <button type="button" data-act="hide" aria-label="Hide Pakka">Hide</button>
-  </div>
-</aside>
+<button class="motion" type="button" id="motion" hidden>Pause motion</button>
 </body>
 </html>
