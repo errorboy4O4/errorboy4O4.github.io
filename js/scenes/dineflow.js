@@ -144,12 +144,12 @@ function head({ skin, hair, style = 'short', tilt = 0, lift = 0.02, beard = fals
   b.ball(HR, sk, 0, 0, 0, { n: 26, m: 16, sz: 0.97 });
   for (const s of [-1, 1]) {
     b.ball(1, shade(sk, 0.93), s * 0.197, -0.02, -0.008, { n: 10, m: 8, sx: 0.026, sy: 0.045, sz: 0.034 });
-    b.ball(1, blend(sk, 0xd8503f, 0.34), ...onHead(s * 0.66, -0.3, HR * 0.985), { n: 14, m: 6, sx: 0.034, sy: 0.025, sz: 0.009, ry: s * 0.66, rx: 0.3 });
+    b.ball(1, blend(sk, 0xe0604a, 0.17), ...onHead(s * 0.66, -0.24, HR * 0.985), { n: 14, m: 6, sx: 0.029, sy: 0.026, sz: 0.009, ry: s * 0.66, rx: 0.3 });
     if (earring) b.ball(0.016, earring, s * 0.212, -0.072, 0.0, { n: 8, m: 6 });
   }
   b.ball(1, shade(sk, 0.9), ...onHead(0, -0.13, HR * 1.03), { n: 12, m: 8, sx: 0.024, sy: 0.019, sz: 0.022 });
   if (moustache) for (const s of [-1, 1]) b.ball(1, hr, ...onHead(s * 0.17, -0.29, HR * 1.0), { n: 10, m: 6, sx: 0.043, sy: 0.0155, sz: 0.017, ry: s * 0.2, rz: -s * 0.3 });
-  b.add(wrap(new THREE.TorusGeometry(0.047, 0.0078, 6, 12, 2.1).rotateZ(-PI / 2 - 1.05), 0.19), lip, 0, moustache ? -0.052 : -0.042, 0.19, { rx: 0.26 });
+  b.add(wrap(new THREE.TorusGeometry(0.056, 0.0094, 6, 14, 2.3).rotateZ(-PI / 2 - 1.15), 0.19), lip, 0, moustache ? -0.052 : -0.042, 0.19, { rx: 0.26 });
   b.add(shell(style, { tilt, lift, thick: style === 'tied' ? 0.013 : 0.02, hang: style === 'bob' ? 0.9 : 0 }), hr);
   if (beard) b.add(shell('beard', { flip: true, thick: 0.017, m: 6 }), hr);
   if (bun) b.ball(0.082, hr, 0, 0.17, -0.15, { n: 14, m: 10 }).add(new THREE.TorusGeometry(0.05, 0.014, 6, 16), earring ?? C.brass, 0, 0.128, -0.118, { rx: 0.85 + PI / 2 });
@@ -650,7 +650,7 @@ export default {
           const j = c.i * 2 + (s + 1) / 2;
           if (glad) { eyes.setMatrixAt(j, NONE); place(arcs, j, s * 0.36, -0.045, HR * 1.0, 1, 1.05); }
           else { arcs.setMatrixAt(j, NONE); place(eyes, j, s * 0.36 + c.gx, -0.02 + c.gy, HR * 0.99, 1, 1 - 0.9 * lid); }
-          place(brows, j, s * 0.38, 0.3 + c.raise * 0.09, HR * 1.0, 1, 1, -s * 0.1);
+          place(brows, j, s * 0.38, 0.3 + c.raise * 0.09, HR * 1.0, 1, 1, s * 0.04);
         }
         const m = c.laugh ?? 0;
         if (m > 0.02) place(laugh, c.i, 0, -0.24, HR * 1.04, 0.85 + 0.45 * m, 1.3 * m); else laugh.setMatrixAt(c.i, NONE);

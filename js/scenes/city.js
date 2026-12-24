@@ -316,14 +316,14 @@ export default {
     group.add(months);
 
     /* the name */
-    const skin = new THREE.MeshPhysicalMaterial({ color: 0xf2f3ff, roughness: 0.2, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.5 });
+    const skin = new THREE.MeshPhysicalMaterial({ color: 0xdcdff2, roughness: 0.26, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.25 });
     // Shared by the letters and their reflection: forging light, travelling gleam, warmth near the pointer.
     const SHINE = `
       float bevel(vec3 n){ float z = abs(n.z); return smoothstep(.04, .3, z) * (1. - smoothstep(.93, .995, z)); }
       vec3 shine(vec3 q, vec3 n){
         float e = bevel(n), d = q.x + q.y * .55 - sweep, hot = max(front - q.x, 0.);
         float side = 1. - smoothstep(.02, .35, abs(n.z));
-        vec3 c = vec3(.80,.92,1.1) * (exp(-d * d * 1.3) * (e * 2.2 + .42 + side * .5) + exp(-d * d * .16) * e * .35);
+        vec3 c = vec3(.80,.92,1.1) * (exp(-d * d * 1.3) * (e * 2.0 + .2 + side * .4) + exp(-d * d * .16) * e * .35);
         c += vec3(.55,.85,1.15) * (exp(-hot * 1.15) * 1.5 + exp(-hot * 5.) * 2.);
         float near = finger.w * exp(-dot(q.xy - finger.xy, q.xy - finger.xy) * .55);
         return c + mix(vec3(.42,.32,1.), vec3(.20,.75,.95), smoothstep(-5., 5., q.x)) * near * (e * 1.1 + .10);

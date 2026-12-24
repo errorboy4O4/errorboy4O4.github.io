@@ -449,7 +449,7 @@ export default {
       side: THREE.BackSide, depthWrite: false, transparent: true, toneMapped: false, uniforms: { ...air, ...calmly, on: { value: 1 } },
       vertexShader: 'varying vec3 d, clip; void main(){ d=position; gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position*50.,1.); gl_Position.z=gl_Position.w*.999999; clip=gl_Position.xyw; }',
       fragmentShader: `varying vec3 d; uniform float on; ${QUIET} ${SKY}
-        void main(){ vec3 q=normalize(d); vec3 c=air(q)*calmSide(); float s=dot(q,sun); c+=vec3(8.,4.6,1.7)*smoothstep(.99872,.99892,s)*dawn; c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
+        void main(){ vec3 q=normalize(d); vec3 c=air(q)*calmSide(); float s=dot(q,sun); c=mix(c,vec3(1.55,1.02,.46),smoothstep(.99868,.99896,s)*dawn); c*=1.+(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5)*.03; gl_FragColor=vec4(c,on); }`,
     }));
     sky.frustumCulled = false;
     sky.renderOrder = 5;
