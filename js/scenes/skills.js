@@ -14,7 +14,7 @@ const SKIN = [
 const KEYS = [
   ['LLM|agents', VIOLET, 'Multi-Agent Support, DataPilot'],
   ['Tool|calling', VIOLET, 'Multi-Agent Support, DataPilot'],
-  ['RAG', VIOLET, 'IndiaMandi'],
+  ['RAG', VIOLET, 'Teacher AI, IndiaMandi'],
   ['Evaluation', VIOLET, 'Multi-Agent Support, Research Agent'],
   ['Guardrails', VIOLET, 'Multi-Agent Support, ChatEDA'],
   ['Prompting', VIOLET, 'Multi-Agent Support, Teacher AI, Research Agent'],

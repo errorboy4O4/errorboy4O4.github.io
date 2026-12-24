@@ -330,15 +330,16 @@ export default {
     group.add(months);
 
     // On the opening screen the gold tower carries a sign of its own, turned toward the visitor.
-    const sign = new THREE.Group();
+    // It hangs on the side with more sky, because the tower moves left as the year goes by.
+    const sign = new THREE.Group(), side = best.x < 0 ? 1 : -1;
     const date = dayAt(best.i).toLocaleString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
     [label('My best day', { h: 0.36, color: '#ffcb78', weight: 750, px: 260 }), label(`${best.n} contributions on ${date}`, { h: 0.27, color: '#f1f3ff', weight: 600, px: 260 })].forEach((m, k) => {
-      m.position.set(-m.userData.width / 2, k ? 0 : 0.29, 0);
+      m.position.set((side * m.userData.width) / 2, k ? 0 : 0.29, 0);
       m.material.depthWrite = false;
       sign.add(m);
     });
-    sign.position.set(best.x - 0.3, best.h + 0.12, best.z);
-    sign.rotation.y = -0.5;
+    sign.position.set(best.x + side * 0.3, best.h + 0.12, best.z);
+    sign.rotation.y = -0.5 * clamp(best.x / 8, -1, 1);
     group.add(sign);
 
     /* the name */
