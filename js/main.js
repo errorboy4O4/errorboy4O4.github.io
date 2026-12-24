@@ -114,7 +114,6 @@ const flat = () => {
   root.classList.remove('gl', 'solid');
   root.style.cursor = '';
   tip.classList.remove('on');
-  button.hidden = true;
   [intro, caption].forEach((e) => e.removeAttribute('style'));
   links.forEach((l) => l.removeAttribute('aria-current'));
   heads.forEach((h) => setHead(h, 1));
@@ -126,8 +125,6 @@ function webgl() {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
 }
 
-const button = $('#motion');
-let paused = false;
 const tip = $('#tip');
 
 async function start() {
@@ -145,11 +142,10 @@ async function start() {
   await engine.warm(() => lost); // everything is ready before anything moves
   if (lost) return;
   window.engine = engine;
-  button.hidden = calm;
   root.classList.add('gl'); // the plain name stays until the 3D one is ready to take over
   measure();
 
-  let last = performance.now();
+  let last = performance.now(), lastY = scrollY, touched = last;
   let hover = null;
   let settled = 0, rest = 0;
   let looked = 0;
@@ -173,17 +169,22 @@ async function start() {
   function tick(now) {
     if (lost) return;
     requestAnimationFrame(tick);
+    if (document.hidden) { last = now; return; }
+    const y = scrollY;
+    if (y !== lastY) { lastY = y; touched = now; }
+    // Nobody looking closely: another window in front, or nothing touched for a while. Half the pictures are plenty then,
+    // and the laptop stays cool.
+    const easy = !document.hasFocus() || now - touched > 20000;
+    if (easy && now - last < 30) return;
     const gap = now - last;
     last = now;
-    if (document.hidden) return;
-    const y = scrollY;
     const at = seat = locate(y);
     words(at, y);
     // Nothing to draw while the solid "more" section covers the whole window.
     const r = more.getBoundingClientRect();
     if (r.top <= 0 && r.bottom >= vh) return say(null);
     if (fine.matches && looked++ % 4 === 0) feel(at);
-    if (paused || calm) {
+    if (calm) {
       // Draw only when something changed.
       const key = `${at.i}|${at.p.toFixed(3)}|${at.fly.toFixed(3)}|${innerWidth}`;
       if (key !== settled) { settled = key; rest = 0; }
@@ -191,8 +192,8 @@ async function start() {
       if (++rest > 40) return;
     }
     engine.go(at.i, at.p, at.fly);
-    engine.frame(Math.min(0.05, gap / 1000), !paused);
-    if (gap < 200) engine.pipe.pace(gap);
+    engine.frame(Math.min(0.1, gap / 1000)); // on a busy machine things skip rather than crawl
+    if (gap < 200 && !easy) engine.pipe.pace(gap);
   }
   requestAnimationFrame(tick);
 
@@ -209,7 +210,9 @@ async function start() {
     }
     wide = innerWidth;
   });
+  ['pointerdown', 'keydown', 'focus'].forEach((n) => addEventListener(n, () => { touched = performance.now(); }, { passive: true }));
   addEventListener('pointermove', (e) => {
+    touched = performance.now();
     const q = engine.pointer;
     q.tx = (e.clientX / innerWidth) * 2 - 1;
     q.ty = (e.clientY / innerHeight) * 2 - 1;
@@ -223,8 +226,8 @@ async function start() {
     if (lost || e.target.closest('a,button')) return;
     engine.pointer.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     const s = engine.scenes[engine.state.i];
-    if (!s.press || !engine.pick()) return;
-    s.press();
+    const hit = s.press && engine.pick();
+    if (!hit || s.press(hit) === 'stay') return;
     // Pressing Approve early plays the payout by scrolling to it.
     const a = acts[engine.state.i];
     const to = a.top + (a.height - vh) * 0.985;
@@ -238,11 +241,6 @@ async function start() {
   });
   still.addEventListener('change', () => location.reload());
 }
-
-button.addEventListener('click', () => {
-  paused = !paused;
-  button.textContent = paused ? 'Play motion' : 'Pause motion';
-});
 
 /* Screenshot that follows the pointer over the project list. */
 const shot = $('.shot');

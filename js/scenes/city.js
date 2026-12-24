@@ -150,6 +150,9 @@ const TOWER_PLACE = `float tall = length(instanceMatrix[1].xyz);
   transformed.y = position.y > .5 ? 1. - (1. - position.y) / tall : position.y;
   vB = vec3(position.x, transformed.y * tall, position.z); vN0 = normal; vDay = vec4(count, tall, instanceMatrix[3].x, instanceMatrix[3].z);`;
 
+// A ring of light that runs outward over the city. ring = where it started (x, z), how far it is, how strong.
+const RING = 'float ringAt(vec2 q, vec4 ring){ float d = distance(q, ring.xy) - ring.z; return ring.w * exp(-d * d * 2.2); }';
+
 const SKY = `precision highp float; varying vec2 u; uniform float t, power;
 float veil(vec2 p, float h, float s){ float d = p.y - h; return d < 0. ? exp(d * 34.) : exp(-d * s); }
 void main(){
@@ -166,7 +169,14 @@ void main(){
   gl_FragColor = vec4(c * rim * power, 1.);
 }`;
 
-const FLOOR = `precision highp float; varying vec3 vP; uniform vec3 eye; uniform vec4 spot; uniform float front, heat, top, name, radius, grown;
+const FLOOR = `precision highp float; varying vec3 vP; uniform vec3 eye; uniform vec4 spot, ring; uniform float front, heat, top, name, radius, grown, t;
+${RING}
+// Night traffic: every street has a light or two of its own, with a short tail. q = across the street, along it.
+float car(float q, float along, float seed){
+  float id = floor(q + .5), h = fract(sin(id * 12.9898 + seed) * 43758.5453), way = h > .5 ? 1. : -1.;
+  float s = fract(along * way * .034 - t * (.035 + .03 * h) + h * 7.), d = abs(q - id), w = max(.012, fwidth(q) * .8);
+  return exp(-d * d / (w * w)) * (exp(-s * 26.) * smoothstep(0., .004, s));
+}
 void main(){
   vec3 v = normalize(eye - vP);
   float r = length(vP.xz), far = smoothstep(radius * .40, radius * .96, r);
@@ -182,6 +192,9 @@ void main(){
   vec2 g = vP.xz / ${(GAP * 7).toFixed(3)}, w = fwidth(g) * 1.15; vec2 l = abs(fract(g - .5) - .5) / w;
   float line = (1. - min(min(l.x, l.y), 1.)) * clamp(.10 / max(w.x, w.y), 0., 1.);
   c += vec3(.030,.038,.095) * line * (1. - far);
+  float busy = grown * (1. - .65 * top) * (1. - far) * smoothstep(7.5, 4., vP.z + top * 2.5); // no traffic behind the words
+  c += (vec3(.30,1.05,1.25) * car(g.x, vP.z, 3.) + vec3(.70,.50,1.5) * car(g.y, vP.x, 8.)) * busy;
+  c += vec3(.030,.055,.13) * ringAt(vP.xz, ring);
   float a = mix(mix(.90, .50, grazing), 1., top);
   gl_FragColor = vec4(c, a * (1. - far));
 }`;
@@ -198,7 +211,7 @@ export default {
     group.add(under);
     const U = {
       front: { value: 99 }, sweep: { value: 99 }, clock: { value: 0 }, heat: { value: 0 }, wave: { value: 99 }, hush: { value: new THREE.Vector2(99, 0) },
-      finger: { value: new THREE.Vector4() }, tap: { value: new THREE.Vector4() }, home: { value: group.position }, dim: { value: 1 },
+      finger: { value: new THREE.Vector4() }, tap: { value: new THREE.Vector4() }, ring: { value: new THREE.Vector4() }, home: { value: group.position }, dim: { value: 1 },
     };
 
     /* sky and floor */
@@ -210,7 +223,7 @@ export default {
     sky.renderOrder = -5;
     const floor = new THREE.Mesh(new THREE.CircleGeometry(27, 48), new THREE.ShaderMaterial({
       transparent: true,
-      uniforms: { eye: { value: new THREE.Vector3() }, spot: U.tap, front: U.front, heat: U.heat, top: { value: 0 }, name: { value: 7.4 }, radius: { value: 27 }, grown: { value: 1 } },
+      uniforms: { eye: { value: new THREE.Vector3() }, spot: U.tap, ring: U.ring, t: U.clock, front: U.front, heat: U.heat, top: { value: 0 }, name: { value: 7.4 }, radius: { value: 27 }, grown: { value: 1 } },
       vertexShader: 'varying vec3 vP; void main(){ vP=vec3(position.x,0.,-position.y); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: FLOOR,
     }));
     floor.rotation.x = -Math.PI / 2;
@@ -240,11 +253,11 @@ export default {
     shape.setAttribute('count', new THREE.InstancedBufferAttribute(new Float32Array(busy.map((d) => d.n)), 1));
     const body = new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.35 });
     body.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { clock: U.clock, tap: U.tap, hush: U.hush });
+      Object.assign(s.uniforms, { clock: U.clock, tap: U.tap, ring: U.ring, hush: U.hush });
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${TOWER_HEAD}`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = normal; objectNormal.y *= length(instanceMatrix[1].xyz);')
         .replace('#include <begin_vertex>', `vec3 transformed = position; ${TOWER_PLACE}`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB, vN0; varying vec4 vDay; uniform float clock; uniform vec4 tap; ${HUSH} ${WINDOWS}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vB, vN0; varying vec4 vDay; uniform float clock; uniform vec4 tap, ring; ${RING} ${HUSH} ${WINDOWS}`)
         .replace('#include <emissivemap_fragment>', `
           vec3 tone = vColor.rgb; float big = clamp(vDay.x / ${HIGH.toFixed(1)}, 0., 1.);
           float lamp = windows(vB, vN0, vDay.x) * (.86 + .14 * sin(clock * .5 + floor(vB.y / ${(STEP * 2).toFixed(4)}) * 2.4 + vDay.z * 3.));
@@ -253,6 +266,7 @@ export default {
           diffuseColor.rgb = tone * .30;
           totalEmissiveRadiance += mix(tone, vec3(.85,.95,1.), .30) * lamp * (.80 + .35 * big + touch * .5);
           totalEmissiveRadiance += tone * (roof * (1.0 + .75 * big) + .05 + .10 * vB.y / vDay.y + touch * .22);
+          totalEmissiveRadiance += tone * ringAt(vDay.zw, ring) * (.35 + .5 * vB.y / vDay.y + lamp * .5);
           float quiet = behind(vDay.z, vB.y); totalEmissiveRadiance *= quiet; diffuseColor.rgb *= quiet;`);
     };
     const towers = many(shape, body, busy.length, { colors: true });
@@ -260,10 +274,10 @@ export default {
 
     const stone = new THREE.MeshStandardMaterial({ color: 0x252b58, roughness: 0.42, metalness: 0.3 });
     stone.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { wave: U.wave, tap: U.tap });
+      Object.assign(s.uniforms, { wave: U.wave, tap: U.tap, ring: U.ring });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vDay;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvDay = instanceMatrix[3].xz;');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDay; uniform float wave; uniform vec4 tap;')
-        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vec3(.10,.22,.60) * (exp(-pow(vDay.x - wave, 2.) * .8) * .9 + tap.w * .55 * exp(-dot(vDay - tap.xz, vDay - tap.xz) * 1.1));`);
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vDay; uniform float wave; uniform vec4 tap, ring; ' + RING)
+        .replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += vec3(.10,.22,.60) * (exp(-pow(vDay.x - wave, 2.) * .8) * .9 + ringAt(vDay, ring) * .8 + tap.w * .55 * exp(-dot(vDay - tap.xz, vDay - tap.xz) * 1.1));`);
     };
     const slab = tower(WIDE, 0.028);
     const pads = many(slab, stone, quiet.length);
@@ -309,11 +323,23 @@ export default {
       }
     });
     // The best day gets a word of its own, in its own colour.
-    const top1 = label(`Best day: ${best.n}`, { h: 0.74, color: '#ffcb78', weight: 700 });
+    const top1 = label(`Best day: ${best.n} contributions`, { h: 0.74, color: '#ffcb78', weight: 700 });
     top1.rotation.x = -Math.PI / 2;
     top1.position.set(9.3 - top1.userData.width / 2, 0.03, 4.1 * GAP + 0.98);
     months.add(top1);
     group.add(months);
+
+    // On the opening screen the gold tower carries a sign of its own, turned toward the visitor.
+    const sign = new THREE.Group();
+    const date = dayAt(best.i).toLocaleString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+    [label('My best day', { h: 0.36, color: '#ffcb78', weight: 750, px: 260 }), label(`${best.n} contributions on ${date}`, { h: 0.27, color: '#f1f3ff', weight: 600, px: 260 })].forEach((m, k) => {
+      m.position.set(-m.userData.width / 2, k ? 0 : 0.29, 0);
+      m.material.depthWrite = false;
+      sign.add(m);
+    });
+    sign.position.set(best.x - 0.3, best.h + 0.12, best.z);
+    sign.rotation.y = -0.5;
+    group.add(sign);
 
     /* the name */
     const skin = new THREE.MeshPhysicalMaterial({ color: 0xdcdff2, roughness: 0.26, metalness: 0.08, clearcoat: 1, clearcoatRoughness: 0.1, envMapIntensity: 1.25 });
@@ -400,6 +426,8 @@ export default {
     const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), wall = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
     const spot = new THREE.Vector3(0, 0, 0), aim = new THREE.Vector3(0, 0.8, DEEP);
     let stacked = false, age = 0, was = 0, near = 0;
+    let redo = null, way = 1; // a click takes the name apart: its own clock runs back, then forward again
+    let ringAge = -2, ringFar = 0;
 
     return {
       group,
@@ -407,8 +435,19 @@ export default {
       /** What to say about the tower under the pointer. */
       describe(hit) {
         const d = (hit.object === pads ? quiet : busy)[hit.instanceId];
-        if (!d) return null; // a letter of the name stands in front
+        if (letters.some((l) => l.m === hit.object)) return calm ? null : `${bits.length} cubes, one for each contribution. Click to build it again.`;
+        if (!d) return null;
         return `${dayAt(d.i).toLocaleString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}: ${d.n || 'no'} contribution${d.n === 1 ? '' : 's'}`;
+      },
+      /** A click on the name rebuilds it; a click on a day sends a ring of light out from there. */
+      press(hit) {
+        if (calm) return 'stay';
+        if (letters.some((l) => l.m === hit.object)) { if (redo === null && age > 4) { redo = FORGE[0] + FORGE[1] + 0.6; way = -1; } }
+        else {
+          const d = (hit.object === pads ? quiet : busy)[hit.instanceId];
+          if (d) { ringAge = 0; U.ring.value.set(d.x, d.z, 0, 0); }
+        }
+        return 'stay';
       },
       update({ p, t, dt, seen, pointer, fly = 0 }) {
         // The arrival runs on its own clock. Scrolling hurries it along, and once over it stays over until the scene is left.
@@ -416,14 +455,30 @@ export default {
         was = seen;
         age = calm ? 99 : Math.max(age, seen + p * 14);
 
+        if (redo !== null) {
+          redo += dt * (way < 0 ? -1.9 : 1);
+          if (redo < 0.3) { redo = 0.3; way = 1; }
+          if (redo > 4 || p > 0.08 || seen < 1) redo = null;
+        }
+        const made = redo ?? age;
+
+        // Every few seconds a ring of light runs out from the best day.
+        if (!calm) {
+          ringAge += dt;
+          if (ringAge > 8 && age > 4) { ringAge = 0; U.ring.value.set(best.x, best.z, 0, 0); }
+          ringFar = Math.max(ringAge, 0) * 5.2;
+          U.ring.value.z = ringFar;
+          U.ring.value.w = ringAge < 0 || age < 4 ? 0 : Math.exp(-ringFar * 0.16) * smooth(seg(ringAge, 0, 0.15));
+        }
+
         U.clock.value = t;
         const top = smooth(seg(p, 0.15, 0.75));
         const half = stacked ? 3.2 : 7.6;
-        const front = age > 4 ? 99 : lerp(-half - 0.4, half + 0.4, (age - FORGE[0]) / FORGE[1]);
+        const front = made > 4 ? 99 : lerp(-half - 0.4, half + 0.4, (made - FORGE[0]) / FORGE[1]);
         U.front.value = front;
-        U.heat.value = age > 4 ? 0 : smooth(seg(age, FORGE[0] - 0.1, FORGE[0] + 0.1)) * (1 - smooth(seg(age, FORGE[0] + FORGE[1] - 0.05, FORGE[0] + FORGE[1] + 0.35)));
+        U.heat.value = made > 4 ? 0 : smooth(seg(made, FORGE[0] - 0.1, FORGE[0] + 0.1)) * (1 - smooth(seg(made, FORGE[0] + FORGE[1] - 0.05, FORGE[0] + FORGE[1] + 0.35)));
         // Every nine seconds a gleam travels along the edges.
-        U.sweep.value = calm || age < 3.4 ? 99 : lerp(-half - 3, half + 4, ((age - 3.4) % 9) / 3.4);
+        U.sweep.value = calm || age < 3.4 || redo !== null ? 99 : lerp(-half - 3, half + 4, ((age - 3.4) % 9) / 3.4);
 
         // Where the pointer is, on the floor and on the name.
         const here = !calm && Math.abs(pointer.ndc.x) <= 1;
@@ -457,6 +512,11 @@ export default {
         beam.material.uniforms.power.value = 0.42 * smooth(seg(age, 2.2, 3.2)) * (1 - smooth(seg(p, 0.12, 0.4)));
         beam.visible = beam.material.uniforms.power.value > 0.002;
 
+        const told = stacked || innerHeight < 500 ? 0 : // no room for it under the menu on a phone held sideways
+          smooth(seg(age, 2.8, 3.6)) * (1 - smooth(seg(p, 0.05, 0.2)));
+        sign.visible = told > 0.004;
+        sign.children.forEach((m) => { m.material.opacity = told; });
+
         /* the name */
         const size = stacked ? 1.3 : 1.88;
         U.hush.value.set(lerp(-half - 2.5, half + 2, seg(p, 0.1, 0.46)), stacked ? 3.4 : half * 1.13);
@@ -485,14 +545,14 @@ export default {
         U.tap.value.set(spot.x, 0, spot.z, near);
 
         /* contributions fly in on a long spiral around the name and lock into place */
-        const loose = age < FORGE[0] + FORGE[1] + 0.6;
+        const loose = made < FORGE[0] + FORGE[1] + 0.6;
         cubes.visible = wetCubes.visible = loose;
         if (loose) {
           const unit = plan.step * size * 0.86;
           bits.forEach((b, j) => {
             const l = letters[b.k];
             SPOT.set(b.x, b.y, 0.05).applyMatrix4(l.m.matrix);
-            const e = clamp((age - (b.way > 0 ? 1 - b.k / 10 : b.k / 10) * 0.26 - b.late * 0.18) / 0.9);
+            const e = clamp((made - (b.way > 0 ? 1 - b.k / 10 : b.k / 10) * 0.26 - b.late * 0.18) / 0.9);
             const k = (1 - e) ** 2.1;
             const R = k * (2.5 + b.r * 0.8), a = b.a + (b.way > 0 ? Math.PI : 0) + k * 3.4 + SPOT.x * 0.62;
             const done = seg(front - SPOT.x, 0, 0.9);

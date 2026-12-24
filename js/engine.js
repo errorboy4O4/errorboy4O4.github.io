@@ -190,8 +190,8 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
   }
 
   /** u = scene index + progress. The first 0..1 part is split by the page into local progress and flight. */
-  function frame(dt, run = true) {
-    state.t += calm || !run ? 0 : dt;
+  function frame(dt) {
+    state.t += calm ? 0 : dt;
     const t = state.t;
     const i = clamp(Math.floor(state.target.i), 0, scenes.length - 1);
     const from = scenes[i];
@@ -208,7 +208,7 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
     for (const s of scenes) {
       const on = (s === from && f < 0.72) || (s === to && f > 0.28);
       s.group.visible = on;
-      s.seen = !on ? 0 : run ? s.seen + dt : Math.max(s.seen, 30); // with motion paused, arrivals are simply over
+      s.seen = on ? s.seen + dt : 0;
       if (on) s.update({ p: s === from ? state.p : next, t, dt, seen: s.seen, pointer, calm, fly: s === from ? f : 1 - f });
     }
 
