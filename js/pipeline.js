@@ -24,9 +24,9 @@ void main(){
   vec3 slack=(hi-lo)*.2*quiet+.004*quiet, was3=old; old=clamp(old,lo-slack,hi+slack);
   // Where the past did not fit, something moved: lean on a smooth blend of this frame's samples, so its edge never shows steps.
   vec2 t=p-mid, a=.5*(.5+t)*(.5+t), b=.5*(.5-t)*(.5-t); vec3 miss=abs(was3-old); float off=clamp((miss.r+miss.g+miss.b)*9.,0.,1.);
-  c=mix(c,c*(1.-a.x-a.y-b.x-b.y)+e*a.x+w*b.x+n*a.y+s*b.y,off);
+  c=mix(c,c*(1.-a.x-a.y-b.x-b.y)+e*a.x+w*b.x+n*a.y+s*b.y,max(off,.6-.6*quiet));
   vec2 o=(mid-p)*dense; float near=exp(-1.6*dot(o,o));
-  float k=max(clamp(near*mix(.3,rate,quiet),.03,1.),off*.45);
+  float k=max(clamp(near*mix(.3,rate,quiet),.03,1.),off*.62);
   if(fresh>.5||was.x<0.||was.y<0.||was.x>1.||was.y>1.) k=1.;
   gl_FragColor=vec4(sqrt(mix(old,c,k)),1.);
 }`;

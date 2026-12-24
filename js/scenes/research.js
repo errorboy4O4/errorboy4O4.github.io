@@ -271,12 +271,12 @@ const FACTS = [
   { w: W, h: 0.51, draw: quote, tile: [0, -2.225], src: [0, 3, -0.5], at: [0, 1.05, 2.0], size: 0.62, bow: -0.35 },
   { w: HW, h: 0.91, draw: list, tile: [0.9, -1.475], src: [6, 2, -0.1], at: [2.85, 1.2, 2.2], size: 0.86, bow: -0.2 },
   { w: W, h: 0.91, draw: money('₹1,248 crore'), tile: [0, 1.225], src: [5, 0, -0.25], at: [1.25, 3.95, 1.7], size: 0.52, duel: [1.6, 3.3, 3.6, -0.42], bow: 0.9 },
-  { w: W, h: 0.91, draw: money('₹1,428 crore'), src: [1, 0, -0.3], at: [-1.2, 3.95, 1.7], size: 0.52, duel: [-1.6, 3.3, 3.6, 0.42], fail: 0.636, breaks: 0.668, falls: 0.71 },
-  { w: 2.5, h: 0.86, draw: list, verdict: 'Out of date', src: [1, 2, 0.2], at: [-2.7, 2.72, 2.3], size: 0.74, fail: 0.516, breaks: 0.558, falls: 0.572 },
-  { w: 3.2, h: 0.86, draw: chart, verdict: 'Wrong company', src: [5, 3, 0.35], at: [2.55, 2.72, 2.3], size: 0.68, fail: 0.524, breaks: 0.566, falls: 0.582 },
+  { w: W, h: 0.91, draw: money('₹1,428 crore'), src: [1, 0, -0.3], at: [-1.2, 3.95, 1.7], size: 0.52, duel: [-1.6, 3.3, 3.6, 0.42], why: 'does not fit the company’s other figures, so it is thrown out.', fail: 0.636, breaks: 0.668, falls: 0.71 },
+  { w: 2.5, h: 0.86, draw: list, verdict: 'Out of date', why: 'comes from an old document, so it is thrown out.', src: [1, 2, 0.2], at: [-2.7, 2.72, 2.3], size: 0.74, fail: 0.516, breaks: 0.558, falls: 0.572 },
+  { w: 3.2, h: 0.86, draw: chart, verdict: 'Wrong company', why: 'is about a different company, so it is thrown out.', src: [5, 3, 0.35], at: [2.55, 2.72, 2.3], size: 0.68, fail: 0.524, breaks: 0.566, falls: 0.582 },
 ];
 const KEEP = 7, DEPTH = 0.17;
-const SAY = ['has a matching quote in its source, so it stays.', 'has no matching quote in any source, so it is thrown out.'];
+const STAYS = 'has a matching quote in its source, so it stays.';
 
 export default {
   id: 'research',
@@ -419,7 +419,7 @@ export default {
       hits: facts.map((f) => f.m),
       describe(hit) {
         const f = hit.object.userData.fact;
-        return f && f.m.visible && f.judged ? `This fact ${SAY[f.ok ? 0 : 1]}` : null;
+        return f && f.m.visible && f.judged ? `This fact ${f.ok ? STAYS : f.why}` : null;
       },
 
       update({ p, t }) {

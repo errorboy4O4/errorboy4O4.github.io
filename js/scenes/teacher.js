@@ -639,7 +639,7 @@ export default {
       group.add(w);
       return w;
     });
-    const verdict = label('No source found', { h: 0.42, color: '#ff8a66', weight: 750, px: 260 });
+    const verdict = label('Weak match', { h: 0.42, color: '#ff8a66', weight: 750, px: 260 });
     verdict.position.copy(sentences[BAD].up).add(V(0.05, 0, 0));
     group.add(verdict);
 

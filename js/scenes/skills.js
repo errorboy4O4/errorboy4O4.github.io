@@ -22,7 +22,7 @@ const KEYS = [
   ['Gemini', VIOLET, 'Multi-Agent Support, Teacher AI, Research Agent, DineFlow, DataPilot'],
   ['Python', CYAN, 'Multi-Agent Support, Teacher AI, Research Agent, DineFlow'],
   ['SQL', CYAN, 'BharatCommerce, Multi-Agent Support'],
-  ['Pandas', CYAN, 'ChatEDA, IndiaMandi, CricIQ, SwarmWatch, BharatCommerce'],
+  ['pandas', CYAN, 'ChatEDA, IndiaMandi, CricIQ, SwarmWatch, BharatCommerce'],
   ['NumPy', CYAN, 'Teacher AI, SwarmWatch, CricIQ, IndiaMandi, ChatEDA'],
   ['scikit-learn', CYAN, 'SwarmWatch, Teacher AI, CricIQ'],
   ['Power|BI', CYAN, 'Sales store dashboard'],
@@ -34,7 +34,7 @@ const KEYS = [
   ['PostgreSQL', PAPER, 'Multi-Agent Support'],
   ['Pydantic', PAPER, 'Teacher AI, Research Agent, Multi-Agent Support'],
   ['pytest', PAPER, 'Multi-Agent Support, Teacher AI, Research Agent, DineFlow, ChatEDA'],
-  ['Git', PAPER, ''],
+  ['Git', PAPER, 'every project here'],
   ['Ship it', CORAL, ''],
   ['', DARK, ''], ['', DARK, ''], ['', DARK, ''],
 ].map(([text, skin, used]) => ({ text, skin, used, name: text.replace('|', ' ') }));
