@@ -29,9 +29,28 @@ function studio(renderer) {
   return t;
 }
 
+/** Phones have little memory: halve the big drawings, which are far finer than a small screen can show. */
+function slim(o) {
+  for (const m of [o.material].flat()) {
+    if (!m) continue;
+    for (const t of [...Object.values(m), ...Object.values(m.uniforms ?? {}).map((u) => u?.value)]) {
+      const c = t?.isCanvasTexture && t.image;
+      if (!c?.getContext || Math.max(c.width, c.height) <= 1024 || c.slim) continue;
+      const small = document.createElement('canvas');
+      small.width = c.width >> 1; small.height = c.height >> 1; small.slim = true;
+      const pen = small.getContext('2d');
+      pen.imageSmoothingQuality = 'high';
+      pen.drawImage(c, 0, 0, small.width, small.height);
+      t.image = small;
+      t.needsUpdate = true;
+      c.width = c.height = 1;
+    }
+  }
+}
+
 const blank = () => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 34 });
 
-export function createEngine(canvas, defs, { calm = false } = {}) {
+export async function createEngine(canvas, defs, { calm = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -59,7 +78,7 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
   const lamps = [0, 1].map(() => new THREE.PointLight(0xffffff, 0, 8, 1.6));
   world.add(key, key.target, rim, rim.target, hemi, ...lamps);
 
-  const scenes = defs.map((def, i) => {
+  const build = (def, i) => {
     const at = new THREE.Vector3(Math.sin(i * 1.9) * 26, Math.sin(i * 1.1) * 7, -i * 62);
     const made = def.create({ renderer, calm });
     made.group.position.copy(at);
@@ -79,7 +98,14 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
       },
       cam: blank(),
     };
-  });
+  };
+  // One scene at a time with a breath in between, so the page keeps answering while they are built.
+  const scenes = [];
+  for (const [i, def] of defs.entries()) {
+    scenes.push(build(def, i));
+    await new Promise((f) => setTimeout(f));
+  }
+  if (innerWidth < 760) world.traverse(slim);
 
   // Blocks that race alongside the camera while it flies from one project to the next.
   const N = 260;
@@ -94,9 +120,13 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
   const fast = strong(renderer);
   const pipe = createPipeline(renderer, world, camera);
   let tickCount = 0;
+  let shape = '';
   function resize() {
     size.w = canvas.clientWidth || innerWidth;
     size.h = canvas.clientHeight || innerHeight;
+    const now = `${size.w} ${size.h} ${devicePixelRatio}`;
+    if (now === shape) return; // phones report a resize every time the address bar slides
+    shape = now;
     camera.aspect = size.w / size.h;
     // One picture pixel per screen pixel. Only very large or very dense screens on small graphics chips get fewer.
     const room = fast ? 8.4e6 : innerWidth < 760 ? 1.7e6 : 3.2e6;
@@ -125,8 +155,8 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
   }
 
   /** u = scene index + progress. The first 0..1 part is split by the page into local progress and flight. */
-  function frame(dt) {
-    state.t += calm ? 0 : dt;
+  function frame(dt, run = true) {
+    state.t += calm || !run ? 0 : dt;
     const t = state.t;
     const i = clamp(Math.floor(state.target.i), 0, scenes.length - 1);
     const from = scenes[i];
@@ -143,7 +173,7 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
     for (const s of scenes) {
       const on = (s === from && f < 0.72) || (s === to && f > 0.28);
       s.group.visible = on;
-      s.seen = on ? s.seen + dt : 0;
+      s.seen = !on ? 0 : run ? s.seen + dt : Math.max(s.seen, 30); // with motion paused, arrivals are simply over
       if (on) s.update({ p: s === from ? state.p : next, t, dt, seen: s.seen, pointer, calm, fly: s === from ? f : 1 - f });
     }
 
@@ -293,5 +323,6 @@ export function createEngine(canvas, defs, { calm = false } = {}) {
   };
   state.target = { i: 0, p: 0, fly: 0 };
   resize();
+  pipe.check();
   return api;
 }

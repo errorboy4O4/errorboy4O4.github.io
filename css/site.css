@@ -33,7 +33,7 @@ ol, ul { list-style: none; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid var(--cyan); outline-offset: 4px; border-radius: 6px; }
 
-#world { position: fixed; inset: 0; width: 100%; height: 100%; height: 100lvh; display: block; z-index: 0; touch-action: pan-y; }
+#world { position: fixed; inset: 0; width: 100%; height: 100%; height: 100lvh; display: block; z-index: 0; touch-action: pan-y pinch-zoom; }
 main { position: relative; z-index: 1; pointer-events: none; }
 main a, main button, .more { pointer-events: auto; }
 
@@ -92,7 +92,8 @@ h2 .w > span { display: inline-block; transform: translateY(var(--y, 0)) rotate(
 /* Opening */
 .hero .pin { align-items: flex-end; padding-bottom: clamp(30px, 6vh, 64px); }
 .intro { max-width: 40rem; }
-.js.gl h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.js.gl h1 { position: absolute; pointer-events: none; transform: translateY(calc(-100% - 20px)); opacity: 0; animation: hand-over 0.5s ease-out; }
+@keyframes hand-over { from { opacity: 1; } }
 h1 { font-size: clamp(3.4rem, 11vw, 10rem); line-height: 0.9; font-weight: 900; font-stretch: 112%; letter-spacing: -0.035em; margin-bottom: 20px; }
 .role { font-size: clamp(1.5rem, 2.7vw, 2.55rem); line-height: 1.14; font-weight: 660; letter-spacing: -0.015em; text-wrap: balance; text-shadow: 0 2px 30px rgb(8 10 26 / 0.9); }
 .caption { position: absolute; left: var(--edge); bottom: clamp(30px, 8vh, 84px); max-width: 24em; font-size: clamp(1.2rem, 2vw, 1.8rem); font-weight: 600; line-height: 1.25; opacity: 0; }
@@ -137,7 +138,10 @@ h1 { font-size: clamp(3.4rem, 11vw, 10rem); line-height: 0.9; font-weight: 900; 
 
 /* No 3D available: the words carry the page. */
 html:not(.gl) #world { background: radial-gradient(ellipse at 75% 40%, #1d2150, var(--night) 60%); }
-html:not(.js) .act, .flat .act { height: auto; }
+/* A canvas whose graphics chip has failed turns white, so it must go; the page paints its own night instead. */
+.flat #world { visibility: hidden; }
+.flat body { background: radial-gradient(ellipse at 75% 40%, #1d2150, var(--night) 60%) fixed var(--night); }
+html:not(.js) .act, html:not(.js) #skills, .flat .act, .flat #skills { height: auto; }
 html:not(.js) .pin, .flat .pin { position: static; height: auto; padding-block: 90px; }
 html:not(.js) .caption, .flat .caption { position: static; opacity: 1; margin-top: 24px; }
 html:not(.js) .hero .pin, .flat .hero .pin { flex-direction: column; align-items: flex-start; padding-top: 24vh; }

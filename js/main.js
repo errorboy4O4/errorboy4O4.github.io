@@ -100,7 +100,21 @@ function words(at, y) {
   }
 }
 
-const flat = () => { root.classList.add('flat'); root.classList.remove('gl'); heads.forEach((h) => setHead(h, 1)); measure(); };
+let lost = false;
+/** The page without 3D: every word in plain sight. Also where we land if the graphics chip gives up halfway. */
+const flat = () => {
+  const here = engine && acts[engine.state.i];
+  lost = true;
+  root.classList.add('flat');
+  root.classList.remove('gl', 'solid');
+  root.style.cursor = '';
+  tip.classList.remove('on');
+  button.hidden = true;
+  [intro, caption].forEach((e) => e.removeAttribute('style'));
+  heads.forEach((h) => setHead(h, 1));
+  measure();
+  if (here && here !== acts[0]) here.el.scrollIntoView({ behavior: 'instant' });
+};
 
 function webgl() {
   try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
@@ -111,7 +125,6 @@ let paused = false;
 const tip = $('#tip');
 
 async function start() {
-  root.classList.add('gl');
   measure();
   const [{ createEngine }] = await Promise.all([
     import('./engine.js'),
@@ -122,21 +135,25 @@ async function start() {
   const load = (name) => import(`./scenes/${name}.js`).then((m) => m.default);
   const names = acts.map((a) => a.scene);
   const defs = await Promise.all(names.map(load));
-  engine = createEngine(canvas, defs, { calm });
+  engine = await createEngine(canvas, defs, { calm });
   window.engine = engine;
   button.hidden = calm;
+  root.classList.add('gl'); // the plain name stays until the 3D one is ready to take over
+  measure();
 
   let last = performance.now();
   let hover = null;
   let settled = 0, rest = 0;
   let looked = 0;
+  let seat = null, wide = innerWidth;
   function tick(now) {
+    if (lost) return;
     requestAnimationFrame(tick);
     const gap = now - last;
     last = now;
     if (document.hidden) return;
     const y = scrollY;
-    const at = locate(y);
+    const at = seat = locate(y);
     words(at, y);
     // Nothing to draw while the solid "more" section covers the whole window.
     const r = more.getBoundingClientRect();
@@ -149,7 +166,7 @@ async function start() {
       if (++rest > 40) return;
     }
     engine.go(at.i, at.p, at.fly);
-    engine.frame(paused ? 0.0001 : Math.min(0.05, gap / 1000));
+    engine.frame(Math.min(0.05, gap / 1000), !paused);
     if (gap < 200) engine.pipe.pace(gap);
     if (fine.matches && looked++ % 4 === 0) {
       const hit = at.fly < 0.05 && !engine.pointer.over ? engine.pick() : null;
@@ -166,7 +183,19 @@ async function start() {
   requestAnimationFrame(tick);
   engine.warm();
 
-  addEventListener('resize', () => { measure(); engine.resize(); settled = 0; });
+  addEventListener('resize', () => {
+    if (lost) return measure();
+    measure();
+    engine.resize();
+    settled = 0;
+    // Turning a phone changes every height: go back to the moment the visitor was looking at.
+    if (seat && innerWidth !== wide) {
+      const a = acts[seat.i], pinned = Math.max(1, a.height - vh), next = acts[seat.i + 1];
+      const leave = a.top + pinned;
+      scrollTo({ top: seat.fly > 0 && next ? leave + seat.fly * (next.top - leave) : a.top + seat.p * pinned, behavior: 'instant' });
+    }
+    wide = innerWidth;
+  });
   addEventListener('pointermove', (e) => {
     const q = engine.pointer;
     q.tx = (e.clientX / innerWidth) * 2 - 1;
@@ -177,7 +206,7 @@ async function start() {
     tip.style.transform = `translate(${e.clientX + (w ? -16 : 18)}px, ${e.clientY + 18}px)${w ? ' translateX(-100%)' : ''}`;
   }, { passive: true });
   addEventListener('click', (e) => {
-    if (e.target.closest('a,button')) return;
+    if (lost || e.target.closest('a,button')) return;
     engine.pointer.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
     const s = engine.scenes[engine.state.i];
     if (!s.press || !engine.pick()) return;
@@ -188,6 +217,11 @@ async function start() {
     if (scrollY < to - 40) scrollTo({ top: to, behavior: engine.calm ? 'auto' : 'smooth' });
   });
   canvas.addEventListener('webglcontextlost', flat);
+  // When the graphics chip comes back, start afresh, but only once, in case it keeps failing.
+  canvas.addEventListener('webglcontextrestored', () => {
+    try { if (sessionStorage.getItem('again')) return; sessionStorage.setItem('again', '1'); } catch { return; }
+    location.reload();
+  });
   still.addEventListener('change', () => location.reload());
 }
 

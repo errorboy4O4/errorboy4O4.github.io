@@ -93,6 +93,14 @@ export function createPipeline(renderer, world, camera, { budget = 12.5 } = {}) 
     for (let i = 0, a = W >> 2, b = H >> 2; i < 4 && a > 4 && b > 4; i++, a >>= 1, b >>= 1) chain.push(target(a, b));
     fresh = true;
   }
+  /** Some old or unusual browsers cannot draw into these formats. Better to know at once than to show a black page. */
+  function check() {
+    for (const t of [raw, hist[0], ...chain.slice(0, 1)]) {
+      renderer.setRenderTarget(t);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('This browser cannot draw the 3D picture');
+    }
+    renderer.setRenderTarget(null);
+  }
 
   /* How long the graphics chip really took, read back a few frames late so nothing waits. */
   const timer = gl.getExtension('EXT_disjoint_timer_query_webgl2');
@@ -119,18 +127,24 @@ export function createPipeline(renderer, world, camera, { budget = 12.5 } = {}) 
     cost *= (0.35 + 0.65 * (next / scale) ** 2);
     scale = next;
   }
-  /* Without a timer, judge by missed frames. */
-  let missed = 0, good = 0;
+  /* Without a timer, judge by missed frames. Some screens (a phone saving power) only ever show 30 a second: once drawing
+     less has not helped at all, that is taken as the screen's own pace and the detail comes back. */
+  let missed = 0, good = 0, beat = 17, mean = 17;
   function pace(gap) {
     if (timer || force) return;
-    if (gap > 21) { missed++; good = 0; } else { good++; missed = Math.max(0, missed - 0.25); }
-    if (missed > 12) { scale = Math.max(0.5, scale * 0.88); missed = 0; } else if (good > 240) { scale = Math.min(1, scale * 1.05); good = 0; }
+    mean += (gap - mean) * 0.05;
+    if (mean < beat * 0.75) beat = 17;
+    if (gap > beat * 1.25) { missed++; good = 0; } else { good++; missed = Math.max(0, missed - 0.25); }
+    if (missed > 12) {
+      missed = 0;
+      if (scale <= 0.6) { beat = Math.min(50, mean); scale = 0.85; } else scale = Math.max(0.55, scale * 0.88);
+    } else if (good > 240) { scale = Math.min(1, scale * 1.05); good = 0; }
   }
 
   const VP = new THREE.Matrix4(), inv = new THREE.Matrix4(), last = new THREE.Matrix4();
   const view = { ox: 0, oy: 0 };
   return {
-    resize, pace,
+    resize, pace, check,
     get scale() { return scale; }, set scale(v) { scale = v; }, set force(v) { force = v; if (v) scale = v; },
     get cost() { return cost; }, get size() { return [W, H]; }, get raw() { return raw; },
     set budget(v) { budget = v; }, get timed() { return !!timer; },
@@ -172,7 +186,7 @@ export function createPipeline(renderer, world, camera, { budget = 12.5 } = {}) 
       const f = finish.uniforms;
       f.src.value = next.texture; f.halo.value = chain[0]?.texture ?? null; f.px.value.set(1 / W, 1 / H);
       f.glow.value = bloom; f.exposure.value = exposure; f.aspect.value = W / H; f.time.value = time;
-      f.sharp.value = 0.1 + (1 - scale) * 0.22;
+      f.sharp.value = (0.1 + (1 - scale) * 0.22) * (0.4 + 0.6 * still); // sharpening a moving edge only shows its steps
       pass(finish, null);
       camera.setViewOffset(size.w, size.h, ox, oy, size.w, size.h);
       if (open) { gl.endQuery(timer.TIME_ELAPSED_EXT); asked.push({ id: open, scale }); open = null; }
