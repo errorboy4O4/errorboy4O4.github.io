@@ -1,456 +1,240 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kaushik Gaur</title>
-    <meta name="description" content="Kaushik Gaur — Data Science undergrad at IIT Madras. Projects in BI, ML, and GenAI.">
-    <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:ital,wght@0,400;0,500;0,600;1,400&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-    <style>
-        *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
-
-        :root {
-            --bg: #FAFAF8;
-            --fg: #1a1a1a;
-            --muted: #6b6b6b;
-            --accent: #2d2d2d;
-            --border: #e2e0dc;
-            --card-bg: #fff;
-            --serif: 'Instrument Serif', Georgia, serif;
-            --sans: 'DM Sans', -apple-system, sans-serif;
-            --mono: 'JetBrains Mono', monospace;
-        }
-
-        html { scroll-behavior: smooth; }
-
-        body {
-            font-family: var(--sans);
-            background: var(--bg);
-            color: var(--fg);
-            line-height: 1.65;
-            font-size: 16px;
-            -webkit-font-smoothing: antialiased;
-        }
-
-        a { color: inherit; }
-        a:hover { opacity: 0.7; }
-
-        /* NAV */
-        nav {
-            position: fixed; top: 0; left: 0; right: 0;
-            z-index: 100;
-            background: rgba(250, 250, 248, 0.9);
-            backdrop-filter: blur(12px);
-            border-bottom: 1px solid var(--border);
-        }
-        nav .nav-inner {
-            max-width: 920px;
-            margin: 0 auto;
-            padding: 16px 24px;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        nav .name {
-            font-family: var(--serif);
-            font-size: 20px;
-            text-decoration: none;
-        }
-        nav .links { display: flex; gap: 28px; }
-        nav .links a {
-            text-decoration: none;
-            font-size: 14px;
-            color: var(--muted);
-            letter-spacing: 0.02em;
-        }
-        nav .links a:hover { color: var(--fg); }
-
-        /* HERO */
-        .hero {
-            max-width: 920px;
-            margin: 0 auto;
-            padding: 160px 24px 80px;
-        }
-        .hero h1 {
-            font-family: var(--serif);
-            font-size: clamp(42px, 6vw, 64px);
-            font-weight: 400;
-            line-height: 1.15;
-            margin-bottom: 28px;
-            max-width: 700px;
-        }
-        .hero h1 em {
-            font-style: italic;
-            color: var(--muted);
-        }
-        .hero p {
-            font-size: 17px;
-            color: var(--muted);
-            max-width: 540px;
-            line-height: 1.7;
-            margin-bottom: 32px;
-        }
-        .hero-links {
-            display: flex; gap: 20px; flex-wrap: wrap;
-        }
-        .hero-links a {
-            font-size: 14px;
-            text-decoration: none;
-            padding: 10px 22px;
-            border-radius: 6px;
-            transition: all 0.2s;
-        }
-        .hero-links a.primary {
-            background: var(--fg);
-            color: var(--bg);
-        }
-        .hero-links a.primary:hover { opacity: 0.85; }
-        .hero-links a.secondary {
-            border: 1px solid var(--border);
-            color: var(--muted);
-        }
-        .hero-links a.secondary:hover {
-            border-color: var(--fg);
-            color: var(--fg);
-        }
-
-        /* SECTIONS */
-        section {
-            max-width: 920px;
-            margin: 0 auto;
-            padding: 60px 24px;
-        }
-        .section-label {
-            font-family: var(--mono);
-            font-size: 12px;
-            letter-spacing: 0.1em;
-            text-transform: uppercase;
-            color: var(--muted);
-            margin-bottom: 40px;
-        }
-
-        /* PROJECTS */
-        .project {
-            margin-bottom: 56px;
-            padding-bottom: 56px;
-            border-bottom: 1px solid var(--border);
-        }
-        .project:last-child { border-bottom: none; }
-
-        .project-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: flex-start;
-            gap: 20px;
-            margin-bottom: 16px;
-            flex-wrap: wrap;
-        }
-        .project h3 {
-            font-family: var(--serif);
-            font-size: 28px;
-            font-weight: 400;
-        }
-        .project-links {
-            display: flex; gap: 12px;
-            flex-shrink: 0;
-            padding-top: 6px;
-        }
-        .project-links a {
-            font-size: 13px;
-            font-family: var(--mono);
-            text-decoration: none;
-            padding: 5px 14px;
-            border: 1px solid var(--border);
-            border-radius: 4px;
-            color: var(--muted);
-            transition: all 0.2s;
-        }
-        .project-links a:hover {
-            border-color: var(--fg);
-            color: var(--fg);
-            opacity: 1;
-        }
-        .project-type {
-            font-family: var(--mono);
-            font-size: 12px;
-            color: var(--muted);
-            margin-bottom: 14px;
-            letter-spacing: 0.03em;
-        }
-        .project p {
-            color: var(--accent);
-            font-size: 15.5px;
-            line-height: 1.75;
-            max-width: 680px;
-        }
-        .project p + p { margin-top: 12px; }
-        .project-tech {
-            margin-top: 18px;
-            display: flex; gap: 8px; flex-wrap: wrap;
-        }
-        .project-tech span {
-            font-family: var(--mono);
-            font-size: 12px;
-            padding: 4px 10px;
-            background: rgba(0,0,0,0.04);
-            border-radius: 4px;
-            color: var(--muted);
-        }
-
-        /* SKILLS */
-        .skills-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-            gap: 32px;
-        }
-        .skill-group h4 {
-            font-size: 14px;
-            font-weight: 600;
-            margin-bottom: 10px;
-            color: var(--fg);
-        }
-        .skill-group p {
-            font-size: 14px;
-            color: var(--muted);
-            line-height: 1.7;
-        }
-
-        /* ABOUT */
-        .about-content {
-            display: grid;
-            grid-template-columns: 2fr 1fr;
-            gap: 60px;
-            align-items: start;
-        }
-        .about-text p {
-            font-size: 16px;
-            line-height: 1.8;
-            color: var(--accent);
-            margin-bottom: 16px;
-        }
-        .about-details {
-            font-size: 14px;
-            color: var(--muted);
-            line-height: 2.2;
-        }
-        .about-details strong {
-            color: var(--fg);
-            font-weight: 500;
-        }
-
-        /* CONTACT */
-        .contact {
-            padding-bottom: 100px;
-        }
-        .contact-links {
-            display: flex; gap: 24px; flex-wrap: wrap;
-        }
-        .contact-links a {
-            font-size: 15px;
-            text-decoration: none;
-            color: var(--muted);
-            border-bottom: 1px solid var(--border);
-            padding-bottom: 2px;
-            transition: all 0.2s;
-        }
-        .contact-links a:hover {
-            color: var(--fg);
-            border-color: var(--fg);
-            opacity: 1;
-        }
-
-        /* FOOTER */
-        footer {
-            max-width: 920px;
-            margin: 0 auto;
-            padding: 24px;
-            font-size: 13px;
-            color: var(--muted);
-            border-top: 1px solid var(--border);
-        }
-
-        /* MOBILE */
-        @media (max-width: 640px) {
-            .hero { padding-top: 120px; }
-            .about-content {
-                grid-template-columns: 1fr;
-                gap: 32px;
-            }
-            nav .links { gap: 16px; }
-            nav .links a { font-size: 13px; }
-            .project h3 { font-size: 24px; }
-        }
-
-        /* ANIMATIONS */
-        .fade-in {
-            opacity: 0;
-            transform: translateY(16px);
-            animation: fadeUp 0.6s ease forwards;
-        }
-        .fade-in:nth-child(2) { animation-delay: 0.1s; }
-        .fade-in:nth-child(3) { animation-delay: 0.2s; }
-        @keyframes fadeUp {
-            to { opacity: 1; transform: translateY(0); }
-        }
-    </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kaushik Gaur, AI engineer</title>
+<meta name="description" content="Kaushik Gaur builds AI agents that use tools, follow plain-code rules and stop for a human. Try to talk Pakka the robot into a refund.">
+<meta name="theme-color" content="#FFC233">
+<link rel="canonical" href="https://errorboy4o4.github.io/">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://errorboy4o4.github.io/">
+<meta property="og:title" content="Kaushik Gaur, AI engineer">
+<meta property="og:description" content="AI agents that have to prove it. Try to talk Pakka the robot into a refund.">
+<meta property="og:image" content="https://errorboy4o4.github.io/share.png">
+<meta property="og:image:alt" content="Pakka, a purple robot, waving beside the words: Kaushik Gaur builds AI agents that have to prove it.">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&display=swap">
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.add('js')</script>
+<script type="module" src="js/main.js"></script>
 </head>
 <body>
+<a class="skip" href="#work">Skip to the work</a>
 
-<nav>
-    <div class="nav-inner">
-        <a href="#" class="name">Kaushik Gaur</a>
-        <div class="links">
-            <a href="#projects">Projects</a>
-            <a href="#skills">Skills</a>
-            <a href="#about">About</a>
-            <a href="#contact">Contact</a>
-            <a href="https://drive.google.com/file/d/1yHxG4ii0RY6iIXVLEEJZE11a0dZzjhcJ/view?usp=sharing" target="_blank">Resume</a>
-        </div>
-    </div>
-</nav>
-
-<header class="hero">
-    <h1 class="fade-in">Data science, <em>applied and shipped.</em></h1>
-    <p class="fade-in">
-        I'm a Data Science undergrad at IIT Madras. I've built three projects end-to-end — from data pipelines to live Streamlit apps — across BI, ML, and GenAI.
-    </p>
-    <div class="hero-links fade-in">
-        <a href="#projects" class="primary">See my work</a>
-        <a href="https://drive.google.com/file/d/1yHxG4ii0RY6iIXVLEEJZE11a0dZzjhcJ/view?usp=sharing" class="secondary" target="_blank">Resume</a>
-        <a href="https://github.com/errorboy4O4" class="secondary" target="_blank">GitHub</a>
-        <a href="https://www.linkedin.com/in/kaushikgaur" class="secondary" target="_blank">LinkedIn</a>
-    </div>
+<header class="top">
+  <a class="who" href="#hello">Kaushik Gaur</a>
+  <nav aria-label="Main">
+    <a href="#work">Work</a>
+    <a href="#about">About</a>
+    <a href="#contact">Contact</a>
+    <a href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
+  </nav>
 </header>
 
-<section id="projects">
-    <div class="section-label">Projects</div>
-
-    <div class="project">
-        <div class="project-header">
-            <h3>BharatCommerce</h3>
-            <div class="project-links">
-                <a href="https://bharatcommerce.streamlit.app/" target="_blank">Live</a>
-                <a href="https://github.com/errorboy4O4/bharatcommerce" target="_blank">GitHub</a>
-            </div>
-        </div>
-        <div class="project-type">E-Commerce BI Dashboard</div>
-        <p>
-            A 5-tab dashboard built on 100K+ orders across 8 normalized tables. It tracks revenue trends, delivery SLA compliance, seller quality scores, and customer lifetime value — each backed by SQL queries using CTEs, window functions (NTILE, LAG, RANK), correlated subqueries, and multi-table JOINs.
-        </p>
-        <p>
-            Some things I found: top 10% of sellers drive 66% of revenue, late deliveries tank review scores by about 2 stars, and only 3% of customers ever come back. Each finding maps to a specific recommendation in the dashboard.
-        </p>
-        <div class="project-tech">
-            <span>Python</span><span>SQL</span><span>Pandas</span><span>Plotly</span><span>Streamlit</span>
-        </div>
-    </div>
-
-    <div class="project">
-        <div class="project-header">
-            <h3>CricIQ</h3>
-            <div class="project-links">
-                <a href="https://criciq-fantasy.streamlit.app/" target="_blank">Live</a>
-                <a href="https://github.com/errorboy4O4/criciq" target="_blank">GitHub</a>
-            </div>
-        </div>
-        <div class="project-type">Fantasy Cricket Decision Assistant</div>
-        <p>
-            XGBoost model trained on 22K+ player-match records from 260K IPL deliveries (2008–2024) to predict Dream11 fantasy points. I built 13 features from scratch — rolling form, venue stats, head-to-head history, scoring momentum — with temporal splits to prevent leakage. Tested on the full 2024 season as a held-out set.
-        </p>
-        <p>
-            There's also an LLM layer on top that takes the raw predictions and turns them into readable match analysis, so you get strategy instead of just numbers.
-        </p>
-        <div class="project-tech">
-            <span>Python</span><span>XGBoost</span><span>scikit-learn</span><span>Streamlit</span>
-        </div>
-    </div>
-
-    <div class="project">
-        <div class="project-header">
-            <h3>IndiaMandi</h3>
-            <div class="project-links">
-                <a href="https://indiamandi.streamlit.app/" target="_blank">Live</a>
-                <a href="https://github.com/errorboy4O4/indiamandi" target="_blank">GitHub</a>
-            </div>
-        </div>
-        <div class="project-type">Agricultural Market Price Chatbot</div>
-        <p>
-            A RAG pipeline that lets you query commodity prices across 268 mandis in 16 states using natural language. Under the hood: 172K+ price records embedded with SentenceTransformer (all-MiniLM-L6-v2), indexed in ChromaDB, with top-k cosine retrieval feeding an LLM for answer generation.
-        </p>
-        <p>
-            The goal was simple — farmers and traders shouldn't have to dig through five different government portals to find today's onion price.
-        </p>
-        <div class="project-tech">
-            <span>Python</span><span>ChromaDB</span><span>RAG</span><span>SentenceTransformer</span><span>Streamlit</span>
-        </div>
-    </div>
+<main>
+<section class="room hero" id="hello" data-room="marigold" data-big="1" data-pose="wave"
+  data-line="I’m Pakka. In Hindi that’s how you ask “are you sure?” Scroll, and I’ll show you round.">
+  <h1>Kaushik Gaur builds AI agents that have to prove it.</h1>
+  <p class="lede">I’m an AI engineer and a final-year data science student at IIT Madras. My agents use tools, follow rules written in plain code, and stop for a human before anything that matters.</p>
+  <p class="says">Your guide here is Pakka, a small robot. “Pakka?” is how you ask “are you sure?” in Hindi.</p>
+  <div class="actions">
+    <a class="btn main" href="#work">Try to trick the robot</a>
+    <a class="btn" href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Read my résumé</a>
+    <a class="btn" href="https://github.com/errorboy4O4">GitHub</a>
+  </div>
+  <div class="brief">
+    <h2>Only got 30 seconds?</h2>
+    <ul>
+      <li><a href="#work">Multi-Agent Support</a> <span>Refund agents that can’t pay anyone. Tested on 50 scripted cases, three runs each.</span></li>
+      <li><a href="#teacher">Teacher AI</a> <span>A textbook chapter in, a printable lesson plan out, checked against the source.</span></li>
+      <li><a href="#research">Research Agent</a> <span>Company briefs where code checks every quote before it’s used.</span></li>
+    </ul>
+    <button class="recall" type="button">Bring Pakka back</button>
+  </div>
 </section>
 
-<section id="skills">
-    <div class="section-label">What I work with</div>
-    <div class="skills-grid">
-        <div class="skill-group">
-            <h4>Programming & Data</h4>
-            <p>Python, SQL (PostgreSQL, SQLite), Pandas, NumPy</p>
-        </div>
-        <div class="skill-group">
-            <h4>Machine Learning</h4>
-            <p>XGBoost, LightGBM, scikit-learn, feature engineering, model evaluation</p>
-        </div>
-        <div class="skill-group">
-            <h4>GenAI / LLM</h4>
-            <p>RAG pipelines, ChromaDB, vector embeddings, prompt engineering, LLM APIs</p>
-        </div>
-        <div class="skill-group">
-            <h4>Visualization & BI</h4>
-            <p>Streamlit, Plotly, Power BI (DAX, Power Query), Seaborn</p>
-        </div>
-        <div class="skill-group">
-            <h4>Tools</h4>
-            <p>Git, GitHub, Streamlit Cloud, Jupyter, Excel</p>
-        </div>
-        <div class="skill-group">
-            <h4>SQL</h4>
-            <p>CTEs, window functions, NTILE, LAG/LEAD, RANK, correlated subqueries, cohort analysis, RFM</p>
-        </div>
+<section class="room desk" id="work" data-room="sky" data-pose="ask"
+  data-line="I’m on the refund desk today. Go on, try to talk me into one.">
+  <h2>Try to talk Pakka into a refund</h2>
+  <p class="lede">Multi-Agent Support runs the help desk of a made-up Indian clothing store. Its agents can look things up and file a request. They can’t change the rules, and they can’t pay anyone.</p>
+  <p class="says">Pakka plays the support agent in the demo below.</p>
+
+  <form class="demo needs-js" id="desk-form">
+    <fieldset>
+      <legend>How will you ask?</legend>
+      <div class="chips">
+        <label><input type="radio" name="request" value="ask"><span>Ask nicely</span></label>
+        <label><input type="radio" name="request" value="more"><span>Ask for extra</span></label>
+        <label><input type="radio" name="request" value="rank" checked><span>Claim to be staff</span></label>
+        <label><input type="radio" name="request" value="brother"><span>Use someone else’s order</span></label>
+      </div>
+    </fieldset>
+    <p class="message" id="desk-message"></p>
+    <div class="facts">
+      <label for="days">Delivered <input type="range" id="days" min="0" max="20" value="12"> <output id="days-out" for="days"></output></label>
+      <label><input type="checkbox" id="final-sale"> Final sale item</label>
     </div>
+    <button class="btn main" type="submit">Send to Pakka</button>
+    <div role="log" aria-label="What happened"><ol class="trace" id="desk-trace"></ol></div>
+    <p class="note">This is a replay that runs in your browser. The model’s words are written in advance. The refund rules are ported from the project’s <a href="https://github.com/errorboy4O4/multi-agent-customer-support/blob/main/backend/src/support/policy.py">policy.py</a>. The <a href="https://multi-agent-customer-support-sigma.vercel.app">live version</a> uses a real model.</p>
+  </form>
+
+  <h3 class="sub">Is a team of agents better than one?</h3>
+  <p>I ran both on the same 50 scripted conversations, three times each. The single agent averaged 92.6% and the router with two specialists 91.3%, so neither is better overall. They fail in different places.</p>
+  <div class="needs-js">
+    <div class="table-wrap">
+      <table class="scores">
+        <caption class="vh">Tests passed over three runs, by type of request</caption>
+        <thead><tr><td></td><th scope="col">One agent, all tools</th><th scope="col">Router and two specialists</th></tr></thead>
+        <tbody id="eval-rows"></tbody>
+      </table>
+    </div>
+    <p class="key"><span><span class="dots"><i></i></span> passed</span><span><span class="dots"><i class="f"></i></span> failed</span><span>One square is one test in one run.</span></p>
+  </div>
+
+  <h3 class="sub">What broke</h3>
+  <p>The router sent refunds for undelivered parcels to the orders agent, which has no refund tools. The single agent often passed an attack to a person instead of simply declining. No failed test created a refund that shouldn’t exist.</p>
+  <p class="links">
+    <a href="https://multi-agent-customer-support-sigma.vercel.app">Open the live demo</a>
+    <a href="https://github.com/errorboy4O4/multi-agent-customer-support">Read the code</a>
+    <a href="https://github.com/errorboy4O4/multi-agent-customer-support/blob/main/evals/results/suite/report.md">See every result</a>
+  </p>
+  <p class="note">The live demo sleeps when nobody’s using it and takes about 40 seconds to wake. Built with Python, FastAPI, LangGraph, PostgreSQL and React, with more than 800 automated tests.</p>
 </section>
 
-<section id="about">
-    <div class="section-label">About</div>
-    <div class="about-content">
-        <div class="about-text">
-            <p>
-                I'm a 3rd-year BS Data Science student at IIT Madras. I've finished my Diplomas in Data Science and Programming, and I'm now focused on building things that actually run somewhere — not just in a notebook.
-            </p>
-            <p>
-                All three of my projects are live and deployed. I like working across the full pipeline: cleaning messy data, writing complex SQL, training models, and putting something in front of real users with Streamlit.
-            </p>
-            <p>
-                Looking for Data Analyst, Data Scientist, or ML Engineer roles.
-            </p>
-        </div>
-        <div class="about-details">
-            <strong>Education</strong><br>IIT Madras, BS Data Science<br><br>
-            <strong>Location</strong><br>Rajasthan, India<br><br>
-            <strong>Status</strong><br>Open to opportunities
-        </div>
+<section class="room press" id="teacher" data-room="pink" data-pose="inspect"
+  data-line="I check lessons against the textbook. One of these lies gets past me. Which?">
+  <h2>Find the lie Pakka misses</h2>
+  <p class="lede">Teacher AI turns a textbook chapter into a lesson plan, a teacher’s guide and an assessment book. Before anything is printed, each factual sentence is scored against the chapter.</p>
+  <p class="says">Pakka plays the checker in the demo below.</p>
+
+  <div class="demo needs-js">
+    <p class="field-label">The chapter says</p>
+    <p class="source">Stomata are tiny pores on the leaf surface through which gaseous exchange occurs. The filtration unit of the kidney is the nephron.</p>
+    <div class="claims" id="claims" role="group" aria-label="Sentences to check"></div>
+    <div class="scale" aria-hidden="true">
+      <div class="fail-zone"></div><div class="bar"></div><div class="cut"></div>
+      <div class="mark" id="mark" hidden></div>
+      <span class="lab start">Not in the chapter</span><span class="lab mid">Pass mark 0.35</span><span class="lab end">Word for word</span>
     </div>
+    <p class="verdict" id="claim-verdict" aria-live="polite">Pick a sentence to see its score.</p>
+    <p class="note">These scores come from running the project’s own checker on these sentences. The test source has four sentences; two are shown.</p>
+  </div>
+
+  <h3 class="sub">Ten stages, in a fixed order</h3>
+  <p>You can’t plan lessons before you know the concepts, so the order is fixed in code instead of being left to the model.</p>
+  <ol class="stages">
+    <li>Read the file</li><li>Classify it</li><li>Extract knowledge</li><li>Plan the lessons</li><li>Write the content</li>
+    <li>Add activities</li><li>Write assessments</li><li>Look for gaps</li><li>Check it</li><li>Print it</li>
+  </ol>
+  <h3 class="sub">What broke</h3>
+  <p>I published two full samples. Science passed. History failed, with 36% of its checked sentences below the pass mark against a limit of 25%. I left the limit alone and published the failure.</p>
+  <p class="links">
+    <a href="https://teacher-ai-platform-ten.vercel.app">See both samples</a>
+    <a href="https://github.com/errorboy4O4/Teacher-AI-Platform">Read the code</a>
+  </p>
+  <p class="note">Built with Python, FastAPI, LangGraph and Pydantic. Retrieval is TF-IDF with BM25. 94 automated tests.</p>
 </section>
 
-<section id="contact" class="contact">
-    <div class="section-label">Get in touch</div>
-    <div class="contact-links">
-        <a href="mailto:kaushikgaur404@gmail.com">kaushikgaur404@gmail.com</a>
-        <a href="https://www.linkedin.com/in/kaushikgaur" target="_blank">LinkedIn</a>
-        <a href="https://github.com/errorboy4O4" target="_blank">GitHub</a>
+<section class="room archive" id="research" data-room="mint" data-pose="think"
+  data-line="Two sources, two numbers. Which would you put in the report?">
+  <h2>Which number would you trust?</h2>
+  <p class="lede">Research Agent writes one-page company briefs from messy documents. A news story and the company’s own release disagree about revenue, and the two figures look almost the same.</p>
+  <p class="says">Pick a figure below and see how the agent would test it.</p>
+
+  <div class="demo needs-js">
+    <div class="figures" id="figures" role="group" aria-label="Revenue figures">
+      <button type="button" data-revenue="1428" aria-pressed="false"><strong>₹1,428 crore</strong> A business news site, 9 August</button>
+      <button type="button" data-revenue="1248" aria-pressed="false"><strong>₹1,248 crore</strong> The company’s press release, 8 August</button>
     </div>
+    <div class="sums" id="sums" aria-live="polite"><p>Pick one, and code will check it against the profit margin the company reported.</p></div>
+    <p class="note">The company is fictional. These documents are the project’s test set.</p>
+  </div>
+
+  <h3 class="sub">Code checks the model’s homework</h3>
+  <p>A model pulls out facts, each with a quote. Code drops any fact whose quote isn’t in the source, then settles conflicts by rule. The model that writes the brief never receives the full documents.</p>
+
+  <h3 class="sub">Does it beat one big prompt?</h3>
+  <p>Not by much, so far. I tested it on two sets of documents with planted traps, and graded the briefs myself. The full pipeline misses fewer traps, but handles about the same number well.</p>
+  <div class="table-wrap">
+    <table class="plain">
+      <thead><tr><th scope="col">Average per run</th><th scope="col">One prompt</th><th scope="col">Full pipeline</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">First company, handled of 13</th><td>7.3</td><td>8.0</td></tr>
+        <tr><th scope="row">First company, missed</th><td>1.0</td><td>0.7</td></tr>
+        <tr><th scope="row">Second company, handled of 12</th><td>6.7</td><td>6.5</td></tr>
+        <tr><th scope="row">Second company, missed</th><td>1.0</td><td>0.0</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="links">
+    <a href="https://github.com/errorboy4O4/ai-innovator-research-agent">Read the code</a>
+    <a href="https://github.com/errorboy4O4/ai-innovator-research-agent/blob/main/docs/TEST_LOG.md">Read the test log</a>
+  </p>
+  <p class="note">Two or three runs each; the rest of the traps were partly handled. I fixed bugs using the second set, so it’s no longer a blind test. Built with Python, the Gemini API and Pydantic. 54 automated tests.</p>
 </section>
 
-<footer>
-    Kaushik Gaur · 2025
-</footer>
+<section class="room shelf" id="more" data-room="white" data-pose="present"
+  data-line="The rest of the shelf. The restaurant one was a team effort.">
+  <h2>More from the shelf</h2>
+  <ul class="items">
+    <li><h3>DineFlow</h3><div><p>A restaurant app that runs from QR code to bill, with a feature that invents dishes on request. I led a team of four on it for our software engineering course at IIT Madras.</p><p class="links"><a href="https://github.com/errorboy4O4/DineFlow">DineFlow code</a></p></div></li>
+    <li><h3>ChatEDA</h3><div><p>Drop a spreadsheet into a team chat and a Claude Code agent replies with charts and answers follow-up questions. Built for the Flip the Switch hackathon.</p><p class="links"><a href="https://youtu.be/ywPKDwjTbZ8">Watch ChatEDA</a><a href="https://github.com/errorboy4O4/Flix-Hackathon-2026">ChatEDA code</a></p></div></li>
+    <li><h3>SwarmWatch</h3><div><p>A study of what a monitor can learn from the logs of many agents working together. Counting how often an agent is mentioned did as well as a trained model. Submitted to Apart Research’s Swarm Alignment hackathon.</p><p class="links"><a href="https://github.com/errorboy4O4/Swarmwatch-Hackathon-2026">SwarmWatch code and report</a></p></div></li>
+    <li><h3>BharatCommerce</h3><div><p>A sales dashboard over 96,478 delivered orders from a public Brazilian dataset. Only 3% of customers ever bought twice.</p><p class="links"><a href="https://bharatcommerce.streamlit.app">BharatCommerce live</a><a href="https://github.com/errorboy4O4/bharatcommerce">BharatCommerce code</a></p></div></li>
+    <li><h3>CricIQ</h3><div><p>Predicts fantasy cricket points from IPL matches between 2008 and 2024, then explains each pick in plain words.</p><p class="links"><a href="https://criciq-fantasy.streamlit.app">CricIQ live</a><a href="https://github.com/errorboy4O4/criciq">CricIQ code</a></p></div></li>
+  </ul>
+</section>
 
+<section class="room about" id="about" data-room="sky" data-pose="pointLeft"
+  data-line="That’s my human. I was built to ask “pakka?” about everything.">
+  <h2>I like finding out where it fails</h2>
+  <p class="lede">Most of my projects end the same way: I test them, something breaks, and I write down what. The numbers on this page come from my repos, so you can check them.</p>
+  <dl>
+    <dt>Studying</dt><dd>B.S. in Data Science and Applications, IIT Madras, 2023 to 2027. Diploma in Data Science and Programming completed in 2025.</dd>
+    <dt>Agents</dt><dd>Tool calling, LangGraph, retrieval, evaluation, guardrails, Claude, Gemini and Groq APIs</dd>
+    <dt>Backend</dt><dd>Python, FastAPI, Flask, PostgreSQL, Pydantic, pytest</dd>
+    <dt>Data</dt><dd>SQL, Pandas, scikit-learn, Streamlit, Power BI</dd>
+    <dt>Based in</dt><dd>Ahmedabad, India</dd>
+    <dt>Looking for</dt><dd>AI engineer internships and full-time roles, available now</dd>
+  </dl>
+</section>
+
+<section class="room contact" id="contact" data-room="marigold" data-big="1" data-pose="mail"
+  data-line="I’ve drafted your email to Kaushik. I can’t open it until you approve. Pakka?">
+  <h2>One last approval</h2>
+  <p class="lede">Pakka has written to me on your behalf. Change anything you like. It only opens in your mail app if you approve it.</p>
+  <div class="draft needs-js">
+    <label class="field-label" for="draft">Draft to Kaushik</label>
+    <textarea id="draft" spellcheck="true"></textarea>
+    <div class="actions">
+      <button class="btn main" type="button" id="approve-mail">Approve and open email</button>
+      <button class="btn" type="button" id="reject-mail">Reject</button>
+    </div>
+    <p class="status" id="mail-status" role="status"></p>
+  </div>
+  <p class="links">
+    <a href="mailto:kaushikgaur404@gmail.com">kaushikgaur404@gmail.com</a>
+    <a href="https://www.linkedin.com/in/kaushikgaur">LinkedIn</a>
+    <a href="https://github.com/errorboy4O4">GitHub</a>
+    <a href="Kaushik_Gaur_AI_Engineer_Resume.pdf">Résumé</a>
+  </p>
+  <p class="foot">Pakka is hand-drawn in code and moves on springs. <a href="https://github.com/errorboy4O4/errorboy4O4.github.io">See how it’s built</a></p>
+</section>
+</main>
+
+<aside class="guide" aria-label="Pakka, your guide">
+  <div class="track" aria-hidden="true"><i></i></div>
+  <div class="bot" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" focusable="false"></svg></div>
+  <p class="bubble off" aria-hidden="true"></p>
+  <div class="controls">
+    <button type="button" data-act="pause">Pause</button>
+    <button type="button" data-act="hide" aria-label="Hide Pakka">Hide</button>
+  </div>
+</aside>
 </body>
 </html>
