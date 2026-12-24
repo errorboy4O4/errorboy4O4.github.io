@@ -157,7 +157,13 @@ export function createEngine(canvas, defs, { calm = false, onSlow } = {}) {
   const state = { u: 0, target: 0, t: 0, rush: 0, side: 0.5, down: 0 };
 
   // Narrow screens see less width, so step the camera back until the subject still fits.
-  const back = (s) => (camera.aspect >= 1.15 && s?.side !== 'center' ? clamp(1.98 / camera.aspect, 1.08, 1.45) : clamp(1.02 / camera.aspect, 1, 1.95));
+  // Step back on narrow windows so nothing runs off the sides. Centred scenes fill the width, side scenes share it with the words.
+  const back = (s) => {
+    const a = camera.aspect;
+    if (a < 1) return clamp(1.02 / a, 1, 1.95);
+    if (s?.side === 'center') return clamp(1.74 / a, 1, 1.75);
+    return a >= 1.15 ? clamp(1.98 / a, 1.08, 1.45) : 1;
+  };
 
   function pose(s, p, out) {
     s.cam.fov = 34;

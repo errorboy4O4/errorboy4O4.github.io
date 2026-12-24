@@ -127,6 +127,7 @@ async function start() {
   button.hidden = calm;
 
   let last = performance.now();
+  const calmDown = last + 5000;
   let hover = null;
   let settled = 0;
   function tick(now) {
@@ -148,7 +149,7 @@ async function start() {
     }
     engine.go(at.i, at.p, at.fly);
     engine.frame(paused ? 0.0001 : Math.min(0.05, gap / 1000));
-    if (gap < 200) engine.govern(gap);
+    if (gap < 200 && now > calmDown) engine.govern(gap); // loading is always bumpy, so judge speed afterwards
     if (fine.matches) {
       const hit = at.fly < 0.05 && !engine.pointer.over ? engine.pick() : null;
       const s = engine.scenes[at.i];
