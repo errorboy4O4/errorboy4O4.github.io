@@ -142,6 +142,8 @@ async function start() {
   const names = acts.map((a) => a.scene);
   const defs = await Promise.all(names.map(load));
   engine = await createEngine(canvas, defs, { calm });
+  await engine.warm(() => lost); // everything is ready before anything moves
+  if (lost) return;
   window.engine = engine;
   button.hidden = calm;
   root.classList.add('gl'); // the plain name stays until the 3D one is ready to take over
@@ -193,7 +195,6 @@ async function start() {
     if (gap < 200) engine.pipe.pace(gap);
   }
   requestAnimationFrame(tick);
-  engine.warm();
 
   addEventListener('resize', () => {
     if (lost) return measure();

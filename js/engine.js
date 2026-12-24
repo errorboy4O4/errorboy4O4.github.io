@@ -52,6 +52,7 @@ const blank = () => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), fov:
 
 export async function createEngine(canvas, defs, { calm = false } = {}) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+  renderer.debug.checkShaderErrors = location.hash === '#check'; // asking the driver for its error log stops the page for seconds in total
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -99,11 +100,40 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
       cam: blank(),
     };
   };
+  // The pictures are drawn into a target like this one, so materials are prepared for it.
+  const tiny = new THREE.WebGLRenderTarget(8, 8, { type: THREE.HalfFloatType });
+  tiny.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType);
+  const usable = (o) => o.isMesh || o.isPoints || o.isLine || o.isSprite;
+  const pending = [], known = new Set();
+  /** Hand every new kind of material to the graphics driver, which prepares them side by side while we carry on. */
+  async function prepare(group, turn) {
+    const all = [];
+    group.traverse((o) => { if (usable(o)) all.push(o); });
+    for (const o of all) {
+      const kinds = [].concat(o.material).map((m) => `${m.uuid}${!!o.isInstancedMesh}${!!o.instanceColor}${o.receiveShadow}`);
+      if (kinds.every((k) => known.has(k))) continue;
+      kinds.forEach((k) => known.add(k));
+      const below = o.children; // this object alone, not what hangs from it
+      o.children = [];
+      renderer.setRenderTarget(tiny);
+      try { pending.push(renderer.compileAsync(o, camera, world).catch(() => 0)); } finally { o.children = below; renderer.setRenderTarget(null); }
+      await turn();
+    }
+  }
+  const pacer = () => {
+    let since = performance.now();
+    return async () => {
+      if (performance.now() - since < 10) return;
+      await new Promise((f) => setTimeout(f));
+      since = performance.now();
+    };
+  };
   // One scene at a time with a breath in between, so the page keeps answering while they are built.
   const scenes = [];
   for (const [i, def] of defs.entries()) {
     scenes.push(build(def, i));
     await new Promise((f) => setTimeout(f));
+    await prepare(scenes[i].group, pacer());
   }
   if (innerWidth < 760) world.traverse(slim);
 
@@ -280,47 +310,49 @@ export async function createEngine(canvas, defs, { calm = false } = {}) {
       return pointer.ray.intersectObjects(s.hits, true)[0] ?? null;
     },
     /**
-     * Hand every scene to the graphics chip before anyone gets there, one object at a time and only when the last one is
-     * finished, so nothing has to be prepared in the middle of a scroll.
+     * Hand every scene to the graphics chip before the 3D shows, a few objects at a time and with the page free in between,
+     * so nothing has to be prepared in the middle of a scroll.
      */
-    async warm() {
+    async warm(stop = () => false) {
       const gl = renderer.getContext();
-      const next = () => new Promise((f) => requestAnimationFrame(f));
-      const shown = scenes.map((s) => s.group.visible);
-      scenes.forEach((s) => { s.group.visible = true; });
-      renderer.setRenderTarget(pipe.raw);
-      const ready = renderer.compileAsync(world, camera);
-      renderer.setRenderTarget(null);
-      scenes.forEach((s, i) => { s.group.visible = shown[i]; });
-      try { await ready; } catch { /* older drivers: compile on first use */ }
+      // Work in short turns, so the page keeps scrolling and answering in between.
+      const turn = pacer();
+      const jobs = [];
+      stream.visible = true;
+      for (const s of [null, ...scenes]) (s ? s.group : stream).traverse((o) => { if (usable(o)) jobs.push([o, s]); });
+      await prepare(stream, turn);
+      await Promise.all(pending);
 
-      const tiny = new THREE.WebGLRenderTarget(8, 8, { type: pipe.raw.texture.type, format: pipe.raw.texture.format });
-      tiny.depthTexture = new THREE.DepthTexture(8, 8, THREE.UnsignedIntType);
+      // Then draw each object once into a tiny picture: that sends its shape and its images to the graphics chip.
       const eye = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
       eye.layers.set(31);
       [key, rim, hemi, ...lamps].forEach((l) => l.layers.enable(31));
-      const jobs = [];
-      stream.traverse((o) => jobs.push([o, null]));
-      for (const s of scenes.slice(1)) s.group.traverse((o) => { if (o.isMesh || o.isPoints || o.isLine || o.isSprite) jobs.push([o, s]); });
-      for (const [o, s] of jobs) {
-        const path = [];
-        for (let q = o; q && q !== world; q = q.parent) { path.push([q, q.visible]); q.visible = true; }
-        const culled = o.frustumCulled;
-        o.frustumCulled = false;
-        o.layers.enable(31);
+      // A handful at a time: every drawing has a fixed cost of its own.
+      for (let n = 0; n < jobs.length;) {
+        const s = jobs[n][1], few = [];
+        while (n < jobs.length && few.length < 5 && jobs[n][1] === s) few.push(jobs[n++][0]);
+        const was = new Map();
+        for (const o of few) {
+          for (let q = o; q && q !== world; q = q.parent) { if (!was.has(q)) was.set(q, [q.visible, q.frustumCulled]); q.visible = true; }
+          o.frustumCulled = false;
+          o.layers.enable(31);
+        }
         eye.position.copy(s ? s.at : camera.position);
-        renderer.shadowMap.needsUpdate = relight = true;
+        renderer.shadowMap.needsUpdate = relight = few.some((o) => o.castShadow || o.receiveShadow);
         renderer.setRenderTarget(tiny);
         renderer.render(world, eye);
         renderer.setRenderTarget(null);
-        o.layers.disable(31);
-        o.frustumCulled = culled;
-        path.forEach(([q, v]) => { q.visible = v; });
+        few.forEach((o) => o.layers.disable(31));
+        was.forEach(([v, c], q) => { q.visible = v; q.frustumCulled = c; });
+        // Wait for the chip with the page free, instead of letting the next drawing wait for it with the page stuck.
         const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl.flush();
-        do await next(); while (gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED);
+        do await new Promise((f) => setTimeout(f)); while (!stop() && gl.clientWaitSync(done, 0, 0) === gl.TIMEOUT_EXPIRED);
         gl.deleteSync(done);
+        if (stop()) break;
       }
+      relight = true;
+      stream.visible = false;
       tiny.depthTexture.dispose();
       tiny.dispose();
       api.warmed = true;
