@@ -62,6 +62,7 @@ main a, main button, .more { pointer-events: auto; }
 
 .panel { position: relative; width: min(37vw, 570px); }
 .panel::before { content: ''; position: absolute; z-index: -1; inset: -40vh -30% -40vh calc(var(--edge) * -1); background: radial-gradient(ellipse 71% 50% at 28% 50%, rgb(8 10 26 / 0.95), rgb(8 10 26 / 0.9) 38%, rgb(8 10 26 / 0.7) 60%, rgb(8 10 26 / 0.3) 80%, rgb(8 10 26 / 0.07) 93%, rgb(8 10 26 / 0)); pointer-events: none; }
+@media (min-width: 901px) and (min-aspect-ratio: 1/1) { #skills .panel::before { background: radial-gradient(ellipse 74% 60% at 30% 56%, rgb(8 10 26 / 0.97), rgb(8 10 26 / 0.94) 48%, rgb(8 10 26 / 0.8) 66%, rgb(8 10 26 / 0.36) 84%, rgb(8 10 26 / 0.08) 94%, rgb(8 10 26 / 0)); } }
 
 h2 { font-size: clamp(2.1rem, min(4.3vw, 6.9vh), 4.4rem); line-height: 0.98; letter-spacing: -0.025em; font-weight: 800; font-stretch: 104%; text-wrap: balance; }
 h2 .w { display: inline-block; overflow: hidden; vertical-align: top; padding: 0.06em 0.02em 0.14em 0; margin: -0.06em 0 -0.14em; }

@@ -4,7 +4,7 @@ import { THREE, P, clamp, lerp, seg, smooth, inOut, outBack, outExpo, pulse, ran
 const PI = Math.PI;
 const C = {
   cream: 0xf3e3cc, paper: 0xe2dbd2, wood: 0xa8683a, oak: 0xc88a52, dark: 0x5a3422, navy: 0x2b3270, indigo: 0x4a41b8, plum: 0x6d3f73,
-  leaf: 0x3f7d58, leaf2: 0x63a06b, pot: 0x9a5a38, stone: 0x474a72, brass: 0xe0aa58, steel: 0xb9c0d6, mustard: 0xd99a2b, teal: 0x2f8c94, night: 0x1c2148,
+  leaf: 0x3f7d58, leaf2: 0x63a06b, pot: 0x9a5a38, stone: 0x474a72, brass: 0xe0aa58, steel: 0xb9c0d6, mustard: 0xcc842c, teal: 0x2f8c94, night: 0x1c2148,
   skin: [0xdba37a, 0xc08457, 0xa1673f, 0xe8b88f, 0xa86c45], hair: [0x1f1416, 0x4a2a1c, 0x17121c, 0x5c3320, 0x2c1c1a],
 };
 
@@ -398,7 +398,7 @@ export default {
       room.tube(0.05, 0.05, 0.5, C.dark, t.x, 0.3, t.z).tube(0.2, 0.25, 0.05, C.dark, t.x, 0.08, t.z);
       for (const s of [-1, 1]) {
         room.put(i ? seat2 : seat, t.x + s * (t.r + 0.27), 0.05, t.z, -s * PI / 2);
-        toys.add(lathe([[0, 0], [0.08, 0], [0.13, 0.022], [0.128, 0.03], [0.075, 0.012], [0, 0.012]], 22), 0xffffff, t.x + s * 0.3, 0.645, t.z + 0.05);
+        toys.add(lathe([[0, 0], [0.08, 0], [0.13, 0.022], [0.128, 0.03], [0.075, 0.012], [0, 0.012]], 22), 0xd6d3de, t.x + s * 0.3, 0.645, t.z + 0.05);
         if (i) toys.add(lathe([[0, 0], [0.04, 0], [0.012, 0.02], [0.012, 0.07], [0.045, 0.1], [0.04, 0.17]], 14), i > 1 ? 0xb98be0 : 0xe9a94a, t.x + s * 0.16, 0.645, t.z - 0.24);
         if (i) toys.ball(0.075, s > 0 ? C.mustard : C.leaf2, t.x + s * 0.3, 0.67, t.z + 0.05, { sy: 0.55 });
       }
@@ -410,7 +410,7 @@ export default {
     room.put(plant(0.75, 3), 3.35, 0.05, 1.55).put(plant(0.85, 8), -3.3, 0.05, 1.55).put(plant(0.4, 5), -1.75, 0.8, -1.42, 0, 0.45);
     for (const x of [-3.75, -0.35, 3.75]) room.put(plant(0.55, x + 9), x, 0.04, 2.62, x);
 
-    d.add(late(walls.mesh(MATTE), 3), late(quiet(trims.mesh(MATTE)), 2), late(room.mesh(MATTE), 1), late(shine.mesh(SHINE, { shadow: false }), 1), late(quiet(toys.mesh(TOY)), 1));
+    d.add(late(walls.mesh(MATTE), 3), late(quiet(trims.mesh(MATTE)), 2), late(room.mesh(MATTE), 1), late(shine.mesh(SHINE, { shadow: false }), 1), late(quiet(toys.mesh(MATTE)), 1));
     // the board above the counter
     const menu = panel(1.12, 0.72, (c, W, H) => {
       c.fillStyle = '#20293a'; c.fillRect(0, 0, W, H);
@@ -534,9 +534,9 @@ export default {
     sit(TABLES[1], -1, { skin: 1, hair: 2, style: 'tied', bun: true, earring: C.brass }, { coat: C.teal, trim: 0xf0c878, kind: 'kurta', hands: [[-1, L(-0.14, 0.36)], [1, L(0.12, 0.3)]] });
     sit(TABLES[1], 1, { skin: 3, hair: 3, style: 'short', beard: true, specs: 0x2a2436 }, { coat: 0xc9683f, trim: 0xf4e6cf, kind: 'shirt', legs: 0x3a3f5e, hands: [[-1, L(-0.13)], [1, [0.12, 0.76, 0.31], { curl: true }]] });
     sit(TABLES[2], -1, { skin: 4, hair: 0, style: 'short', curls: true }, { coat: 0x7d6bd6, trim: 0xd9d0ff, kind: 'knit', hands: [[-1, L(-0.13)], [1, L(0.13, 0.36)]] });
-    sit(TABLES[2], 1, { skin: 0, hair: 4, style: 'bob', earring: C.brass }, { coat: 0x5d8f7a, trim: 0xe9e2c8, kind: 'shirt', hands: [[-1, L(-0.13)], [1, L(0.13)]] });
+    sit(TABLES[2], 1, { skin: 0, hair: 4, style: 'bob' }, { coat: 0x5d8f7a, trim: 0xe9e2c8, kind: 'shirt', hands: [[-1, L(-0.13)], [1, L(0.13)]] });
     const friend = sit(TABLES[0], 1, { skin: 1, hair: 0, style: 'tied', braid: true, earring: C.brass, lip: 0x8c2f3c }, { coat: 0x8a4488, trim: 0xf0b85c, kind: 'kurta', shawl: 0xe0a13c, hands: [[-1, L(-0.15)], [1, L(0.13, 0.36)]] }, { heed: 0.26, yaw: 1.0 });
-    inn.add(quiet(crowd.mesh(TOY)));
+    inn.add(quiet(crowd.mesh(MATTE)));
 
     const host = new THREE.Group();
     host.position.set(TABLES[0].x - TABLES[0].r - 0.24, 0.03, TABLES[0].z);
@@ -547,8 +547,8 @@ export default {
     const hand = arm(new Batch(), -1, [0, 0, 0], [0.05, 0.06, 0.42], { sleeve: C.mustard, cuff: 0xfff0cc, skin: C.skin[2], curl: true, elbow: [-0.07, -0.13, 0.17] });
     hand.box(0.15, 0.29, 0.026, 0x20244c, 0.05, 0.18, 0.462, { r: 0.012, seg: 2, rx: -0.15 }).box(0.13, 0.262, 0.006, 0xa9dcf0, 0.05, 0.181, 0.4475, { r: 0, rx: -0.15 }).box(0.05, 0.05, 0.012, 0x4d5596, 0.018, 0.27, 0.464, { r: 0.005, rx: -0.15 });
     for (let i = 0; i < 3; i++) hand.stick([-0.024, 0.06 + i * 0.032, 0.472 - i * 0.004], [0.05, 0.062 + i * 0.032, 0.49 - i * 0.004], 0.0155, C.skin[2]);
-    reach.add(quiet(hand.mesh(TOY)));
-    host.add(quiet(hostBody.mesh(TOY)), reach);
+    reach.add(quiet(hand.mesh(MATTE)));
+    host.add(quiet(hostBody.mesh(MATTE)), reach);
     const hero = join(host, hostBody.top, { skin: 2, hair: 2, style: 'short', tilt: 10, lift: 0.035 }, { yaw: -0.72, pitch: 0.05, heed: 0.26, low: 0.4 });
 
     const boss = new THREE.Group(), stampArm = new THREE.Group(), JACKET = 0x5a4fd0, LAPEL = 0x7a70ea;
@@ -562,8 +562,8 @@ export default {
     stampArm.position.set(0.17, 0.6, 0);
     const sa = arm(new Batch(), 1, [0, 0, 0], [0.1, 0.17, 0.44], { sleeve: JACKET, cuff: 0xf6f0e6, skin: C.skin[3], curl: true, elbow: [0.11, -0.03, 0.2] });
     sa.tube(0.03, 0.03, 0.14, C.oak, 0.1, 0.15, 0.46).ball(0.042, C.oak, 0.1, 0.235, 0.46).box(0.18, 0.055, 0.12, C.dark, 0.1, 0.06, 0.46, { r: 0.012 }).box(0.17, 0.012, 0.11, 0x2fa873, 0.1, 0.03, 0.46, { r: 0 });
-    stampArm.add(quiet(sa.mesh(TOY)));
-    boss.add(quiet(bossBody.mesh(TOY)), stampArm);
+    stampArm.add(quiet(sa.mesh(MATTE)));
+    boss.add(quiet(bossBody.mesh(MATTE)), stampArm);
     boss.scale.setScalar(1.12);
     const chief = join(boss, bossBody.top, { skin: 3, hair: 1, style: 'bob', tilt: 9, lift: 0.02, earring: 0xf4e6cf, lip: 0x94343c }, { yaw: 0.2, pitch: 0.02, heed: 0.55 });
 
@@ -583,8 +583,8 @@ export default {
     pan.position.set(0.16, 0.62, 0.02);
     const pa = arm(new Batch(), 1, [0, 0, 0], [-0.02, 0.1, 0.34], { sleeve: WHITE, cuff: C.indigo, skin: C.skin[1], curl: true, elbow: [0.11, -0.04, 0.16] });
     const wok = new Batch().add(lathe([[0, 0], [0.13, 0.005], [0.225, 0.085], [0.235, 0.09], [0.225, 0.1], [0.125, 0.02], [0, 0.015]], 32), 0x4c5268, -0.16, 0.075, 0.6).stick([-0.07, 0.15, 0.42], [-0.01, 0.1, 0.27], 0.02, 0x2a2436);
-    pan.add(quiet(pa.mesh(TOY)), wok.mesh(SHINE, { shadow: false }));
-    chef.add(quiet(cb.mesh(TOY)), pan);
+    pan.add(quiet(pa.mesh(MATTE)), wok.mesh(SHINE, { shadow: false }));
+    chef.add(quiet(cb.mesh(MATTE)), pan);
     const cook1 = join(chef, cb.top, { skin: 1, hair: 0, style: 'short', moustache: true }, { yaw: -0.05, pitch: 0.06, heed: 0.4, gy: -0.05 });
     // pleated hat with a crisp band
     const hat = new Batch().add(sheet(48, 10, (u, v) => {
@@ -608,7 +608,7 @@ export default {
     for (const s of [-1, 1]) wb.add(new THREE.TorusGeometry(0.036, 0.011, 6, 14), 0xd9cdb8, s * 0.04, 0.275, -0.178, { sy: 0.6, rz: s * 0.3 }).stick([s * 0.012, 0.265, -0.18], [s * 0.045, 0.12, -0.21], 0.011, 0xd9cdb8);
     for (const s of [-1, 1]) arm(wb, s, [s * 0.17, 0.6, 0], [s * 0.255, 0.665, 0.33], { sleeve: 0xf7f4ee, cuff: 0xffffff, skin: C.skin[0], elbow: [s * 0.29, 0.47, 0.13] });
     const salver = new Batch().add(lathe([[0, 0], [0.25, 0], [0.285, 0.03], [0.275, 0.036], [0.245, 0.012], [0, 0.012]], 36), C.brass, 0, 0.665, 0.42);
-    waiter.add(quiet(wb.mesh(TOY)), salver.mesh(TOY));
+    waiter.add(quiet(wb.mesh(MATTE)), salver.mesh(TOY));
     waiter.scale.setScalar(1.1);
     const server = join(waiter, wb.top, { skin: 0, hair: 1, style: 'short', tilt: -9, lift: 0.03 }, { yaw: 0, pitch: 0.02, heed: 0.25 });
     inn.add(host, boss, chef, waiter);
@@ -618,7 +618,7 @@ export default {
     const eyes = many(new Batch().ball(1, 0x1d1220, 0, 0, 0, { n: 12, m: 7, sx: 0.0255, sy: 0.034, sz: 0.011 }).ball(0.0085, 0xffffff, 0.008, 0.013, 0.0095, { n: 7, m: 5, sz: 0.004 }).parts.reduce((a, b) => THREE.mergeGeometries([a, b])), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3 }), N * 2, still1);
     const arcs = many(new THREE.TorusGeometry(0.028, 0.0078, 5, 10, 2.5).rotateZ(PI / 2 - 1.25), new THREE.MeshStandardMaterial({ color: 0x1d1220, roughness: 0.5 }), N * 2, still1);
     const brows = many(new THREE.TorusGeometry(0.06, 0.0092, 6, 8, 0.95).rotateZ(PI / 2 - 0.475).translate(0, -0.06, 0), new THREE.MeshStandardMaterial({ roughness: 0.7 }), N * 2, { shadow: false, colors: true });
-    const laugh = many(wrap(new Batch().add(new THREE.SphereGeometry(1, 16, 6, 0, PI * 2, PI / 2, PI / 2), 0x6e1322, 0, 0, 0, { sx: 0.047, sy: 0.05, sz: 0.007 }).ball(1, 0xe8737a, 0, -0.031, 0.006, { n: 10, m: 6, sx: 0.024, sy: 0.013, sz: 0.006 }).add(new THREE.BoxGeometry(0.076, 0.014, 0.006, 6), 0xffffff, 0, -0.0075, 0.0075).parts.reduce((a, b) => THREE.mergeGeometries([a, b]))), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }), N, still1);
+    const laugh = many(wrap(new Batch().add(new THREE.SphereGeometry(1, 16, 6, 0, PI * 2, PI / 2, PI / 2), 0xa02232, 0, 0, 0, { sx: 0.047, sy: 0.056, sz: 0.007 }).ball(1, 0xff9a98, 0, -0.035, 0.006, { n: 10, m: 6, sx: 0.027, sy: 0.014, sz: 0.006 }).add(new THREE.BoxGeometry(0.076, 0.014, 0.006, 6), 0xfff3e4, 0, -0.0075, 0.0075).parts.reduce((a, b) => THREE.mergeGeometries([a, b]))), new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x9a8c90 }), N, still1);
     const shoes = many(new THREE.SphereGeometry(1, 12, 8), new THREE.MeshStandardMaterial({ color: 0x3a2018, roughness: 0.35 }), 2);
     // Shadows come from plain shapes tucked inside the figures, at a tenth of the cost.
     const cores = many(new THREE.SphereGeometry(1, 12, 8), TOY_PLAIN, N * 2);
@@ -669,7 +669,7 @@ export default {
     const bits = many(new THREE.DodecahedronGeometry(0.036, 0), new THREE.MeshStandardMaterial({ roughness: 0.5 }), 16, { colors: true, shadow: false });
     for (let i = 0; i < 16; i++) bits.setColorAt(i, new THREE.Color([0xf0c65a, 0x74b05a, 0xc4483a, 0xf6ead0][i % 4]));
     const steam = puffs(11, `v=seed; float k2=fract(t*.22+seed.x); a=sin(k2*3.1416)*k; vec3 p=vec3((seed.y-.5)*.25+sin(k2*5.+seed.z*9.)*.14*k2, k2*1.05, (seed.w-.5)*.2); vec4 q=modelViewMatrix*vec4(p,1.); gl_PointSize=(260.+520.*k2)/-q.z*2.; gl_Position=projectionMatrix*q;`,
-      'gl_FragColor=vec4(1.,.9,.8,pow(1.-d,2.)*.045*a);');
+      'gl_FragColor=vec4(1.,.9,.8,pow(1.-d,2.)*.03*a);');
     steam.position.set(1.3, 0.95, -1.05);
     inn.add(fire, bits, steam);
 
@@ -776,6 +776,7 @@ export default {
 
     /* ---- per frame ---- */
     const v = new THREE.Vector3(), w = new THREE.Vector3();
+    let tall = false;
     const pop = (o, k, size = 1) => { o.visible = k > 0.01; if (o.visible) o.scale.setScalar(size * outBack(clamp(k), 1.9)); };
     const arc = (out, a, b, k, up) => out.set(lerp(a[0], b[0], k), lerp(a[1], b[1], k) + Math.sin(k * PI) * up, lerp(a[2], b[2], k));
     const tray = [0, 0, 0], tableSpot = [0.2, 0.655, 1.2];
@@ -800,19 +801,19 @@ export default {
         // The dining room dims while the kitchen has the stage.
         const hush = 1 - 0.7 * pulse(p, 0.535, 0.575, 0.735, 0.775);
         // Each flex hangs straight down out of the dark, once the roof is out of its way.
-        const top = lerp(2.98, 8, smooth(seg(p, 0.088, 0.125)));
+        const rise = smooth(seg(p, 0.066, 0.115)), top = lerp(2.98, 8, smooth(seg(p, 0.088, 0.125)));
         for (let i = 0; i < 6; i++) {
-          const l = LAMPS[i], k = seg(p, l.on, l.on + 0.022);
+          const l = LAMPS[i], ly = lerp(Math.min(l.y, 2.25), l.y, rise), k = seg(p, l.on, l.on + 0.022);
           // A filament catches, dips, then settles.
           const power = (k <= 0 ? 0 : k < 0.3 ? k * 2.4 : k < 0.5 ? 0.35 : lerp(0.35, 1, outExpo((k - 0.5) * 2))) * (i < 4 ? hush : 1);
           const sw = i === 2 ? 0 : Math.sin(T * 0.8 + i * 1.7) * 0.008 + Math.sin(k * 12) * (1 - k) * k * 0.08;
-          const drop = top - l.y - 0.28 * l.s, cx = l.x + Math.sin(sw) * drop;
-          shades.put(i, { x: cx, y: l.y, z: l.z, s: l.s, rz: sw * 2, color: MIXED.copy(COLD).lerp(DIM.copy(HOT).multiplyScalar(0.45 + 0.55 * power), clamp(power * 5)) });
-          bulbs.put(i, { x: cx, y: l.y + 0.05, z: l.z, s: l.s, color: P.amber, power: 0.12 + power * 1.35 });
+          const drop = top - ly - 0.28 * l.s, cx = l.x + Math.sin(sw) * drop;
+          shades.put(i, { x: cx, y: ly, z: l.z, s: l.s, rz: sw * 2, color: MIXED.copy(COLD).lerp(DIM.copy(HOT).multiplyScalar(0.45 + 0.55 * power), clamp(power * 5)) });
+          bulbs.put(i, { x: cx, y: ly + 0.05, z: l.z, s: l.s, color: P.amber, power: 0.12 + power * 1.35 });
           pools.put(i, { x: cx, y: i < 3 ? 0.672 : i === 3 ? 0.83 : 0.74, z: l.z, s: Math.max(0.001, power) * (i < 3 ? 1.5 : 1.1) });
           if (i !== 2) {
             const j = i > 2 ? i - 1 : i;
-            cords.put(j, { x: (cx + l.x) / 2, y: (top + l.y + 0.28 * l.s) / 2, z: l.z, sx: 1, sy: drop, sz: 1, rz: sw });
+            cords.put(j, { x: (cx + l.x) / 2, y: (top + ly + 0.28 * l.s) / 2, z: l.z, sx: 1, sy: drop, sz: 1, rz: sw });
           }
         }
         shades.done(); cords.done(); bulbs.done(); pools.done();
@@ -853,7 +854,7 @@ export default {
         pop(yes, seg(p, 0.377, 0.392) * (1 - seg(p, 0.49, 0.51)));
         for (const m of [ask, yes]) { m.position.set(-2.34, 1.76 + (calm ? 0 : Math.sin(T * 1.3) * 0.015), -1.55); face(m, s); }
         const loop = smooth(seg(p, 0.92, 0.96)) * 0.7;
-        toDesk.flow = a1 * 0.92; toCook.flow = a2;
+        toDesk.flow = a1 * 0.7; toCook.flow = a2;
         toDesk.alpha = 1 - smooth(seg(p, 0.44, 0.53)) + loop * 0.6; toCook.alpha = 1 - smooth(seg(p, 0.46, 0.54)) + loop * 0.6;
         toDesk.shift = toCook.shift = toShelf.shift = T * 0.5; trail.shift = T * 0.9;
 
@@ -868,7 +869,7 @@ export default {
           }
           fire.done();
         }
-        const beat = (T * 0.62) % 1, flick = Math.sin(clamp((beat - 0.12) / 0.34) * PI);
+        const beat = calm ? 0.95 : (T * 0.62) % 1, flick = Math.sin(clamp((beat - 0.12) / 0.34) * PI);
         pan.rotation.x = -0.05 - (0.05 + cook * 0.17) * flick + 0.1 * cook * Math.sin(clamp(beat / 0.12) * PI);
         chef.rotation.z = Math.sin(T * 1.9) * 0.02; chef.rotation.x = -0.05 * flick * cook;
         pan.updateMatrix(); chef.updateMatrix();
@@ -882,7 +883,7 @@ export default {
 
         const talk = seg(p, 0.497, 0.512) * (1 - seg(p, 0.543, 0.553));
         pop(crave, talk, 0.84);
-        crave.position.set(0.2, 1.76, 0.95); face(crave, s);
+        crave.position.set(tall ? 1.3 : 0.2, 1.76, 0.95); face(crave, s);
         toShelf.flow = seg(p, 0.512, 0.545); toShelf.alpha = 1 - smooth(seg(p, 0.6, 0.64)); toShelf.visible = toShelf.flow > 0.001 && p < 0.64;
         for (let i = 0; i < 16; i++) {
           const j = PICK.indexOf(i), [x, y, z] = jarAt(i), k = j < 0 ? 0 : pulse(p, 0.54 + j * 0.008, 0.556 + j * 0.008, 0.66, 0.7);
@@ -954,13 +955,14 @@ export default {
         focus.lerp(v.set(QR[0], 1.75, QR[2] + 0.2), smooth(seg(p, 0.895, 0.915)));
         const wow = pulse(p, 0.852, 0.872, 0.93, 0.95);
         hero.joy = pulse(p, 0.862, 0.872, 0.93, 0.95); hero.laugh = wow; hero.raise = Math.max(wow, 0.8 * pulse(p, 0.25, 0.262, 0.3, 0.32));
-        friend.joy = pulse(p, 0.872, 0.882, 0.94, 0.96); friend.laugh = pulse(p, 0.866, 0.88, 0.935, 0.955); friend.raise = wow;
+        friend.joy = pulse(p, 0.872, 0.882, 0.94, 0.96); friend.laugh = 0.7 * pulse(p, 0.866, 0.88, 0.935, 0.955); friend.raise = wow;
         cook1.joy = Math.max(pulse(p, 0.462, 0.472, 0.545, 0.555), pulse(p, 0.7, 0.71, 0.77, 0.78)); cook1.raise = pulse(p, 0.6, 0.63, 0.7, 0.72);
         chief.joy = pulse(p, 0.384, 0.39, 0.42, 0.43); chief.raise = pulse(p, 0.32, 0.335, 0.36, 0.37);
         server.joy = pulse(p, 0.875, 0.885, 0.95, 0.96); server.yaw = lerp(0.35, 0.95, clamp(walk * 2.5)); server.heed = 0.15;
         act(T);
       },
       camera(p, out, portrait) {
+        tall = portrait;
         const [az, el, dist, x, y, z, fov] = aim(p), k = portrait ? lerp(0.93, 1.14, seg(dist, 8, 15)) : 1;
         out.look.set(x * 0.92, y * 0.92 + 0.68, z * 0.92);
         out.pos.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)).multiplyScalar(dist * k).add(out.look);
