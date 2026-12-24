@@ -403,11 +403,11 @@ export default {
 
     return {
       group,
-      hits: [towers, pads],
+      hits: [towers, pads, ...letters.map((l) => l.m)],
       /** What to say about the tower under the pointer. */
       describe(hit) {
         const d = (hit.object === pads ? quiet : busy)[hit.instanceId];
-        if (!d) return null;
+        if (!d) return null; // a letter of the name stands in front
         return `${dayAt(d.i).toLocaleString('en', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}: ${d.n || 'no'} contribution${d.n === 1 ? '' : 's'}`;
       },
       update({ p, t, dt, seen, pointer, fly = 0 }) {

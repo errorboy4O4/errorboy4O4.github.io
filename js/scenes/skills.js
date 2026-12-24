@@ -438,16 +438,18 @@ export default {
       return FALL;
     }
 
+    let built = false; // keys still in the air have no place to point at yet
     return {
       group,
       hits: [touch],
       describe(hit) {
         const k = KEYS[hit.instanceId];
-        if (!k || !k.text || k.skin === CORAL) return null;
+        if (!k || !k.text || k.skin === CORAL || !built) return null;
         return k.used ? `${k.name}: ${k.used}` : k.name;
       },
       update({ p, t, dt, pointer }) {
         const T = calm ? 0 : t;
+        built = p > 0.15;
         motes.tick(T);
         TURN.value = (TURN.value + 0.618034) % 1;
         shared.t.value = T;

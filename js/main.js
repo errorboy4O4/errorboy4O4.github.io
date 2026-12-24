@@ -8,7 +8,7 @@ const fine = matchMedia('(hover: hover) and (pointer: fine)');
 
 const canvas = $('#world');
 const acts = $$('.act').map((el) => ({
-  el, scene: el.dataset.scene, beats: $$('.beats li', el), kit: $$('.kit div', el), words: [], top: 0, height: 1,
+  el, pin: $('.pin', el), panel: $('.panel, .intro', el), scene: el.dataset.scene, beats: $$('.beats li', el), kit: $$('.kit div', el), words: [], top: 0, height: 1,
 }));
 
 /* Headlines: each word rises out of its own line and settles from narrow to wide. */
@@ -45,6 +45,8 @@ let engine = null;
 let vh = innerHeight;
 function measure() {
   vh = innerHeight;
+  // Words taller than the window (a zoomed-in browser, a very low window) scroll through first and are pinned by their end.
+  for (const a of acts) a.pin.style.top = `${Math.min(0, vh - a.pin.offsetHeight)}px`;
   for (const a of acts) { a.top = a.el.offsetTop; a.height = a.el.offsetHeight; }
 }
 
@@ -91,7 +93,7 @@ function words(at, y) {
   // Plain text scrolls under the menu only in the solid section, so the menu gets a solid back there.
   const m = more.getBoundingClientRect();
   const covered = m.top < 80 && m.bottom > 80;
-  root.classList.toggle('solid', covered);
+  root.classList.toggle('solid', covered || a.pin.style.top.startsWith('-'));
   const id = covered ? 'support' : at.fly > 0.6 && acts[at.i + 1] ? acts[at.i + 1].el.id : a.el.id;
   if (id !== current) {
     current = id;
@@ -147,6 +149,22 @@ async function start() {
   let settled = 0, rest = 0;
   let looked = 0;
   let seat = null, wide = innerWidth;
+  /* The label beside the pointer. */
+  function say(text, s) {
+    if (text === hover) return;
+    hover = text;
+    tip.classList.toggle('on', !!text);
+    root.style.cursor = text && s?.press ? 'pointer' : '';
+    if (text) tip.textContent = text;
+  }
+  function feel(at) {
+    const q = engine.pointer, b = acts[at.i].panel.getBoundingClientRect();
+    const x = ((q.ndc.x + 1) / 2) * innerWidth, y = ((1 - q.ndc.y) / 2) * vh;
+    const onWords = x < b.right && x > b.left - 40 && y > b.top - 10 && y < b.bottom + 10;
+    const s = engine.scenes[at.i];
+    const hit = at.fly < 0.05 && !q.over && !onWords && Math.abs(q.ndc.x) <= 1 ? engine.pick() : null;
+    say((hit && s.describe?.(hit)) || null, s);
+  }
   function tick(now) {
     if (lost) return;
     requestAnimationFrame(tick);
@@ -158,7 +176,8 @@ async function start() {
     words(at, y);
     // Nothing to draw while the solid "more" section covers the whole window.
     const r = more.getBoundingClientRect();
-    if (r.top <= 0 && r.bottom >= vh) return;
+    if (r.top <= 0 && r.bottom >= vh) return say(null);
+    if (fine.matches && looked++ % 4 === 0) feel(at);
     if (paused || calm) {
       // Draw only when something changed.
       const key = `${at.i}|${at.p.toFixed(3)}|${at.fly.toFixed(3)}|${innerWidth}`;
@@ -169,17 +188,6 @@ async function start() {
     engine.go(at.i, at.p, at.fly);
     engine.frame(Math.min(0.05, gap / 1000), !paused);
     if (gap < 200) engine.pipe.pace(gap);
-    if (fine.matches && looked++ % 4 === 0) {
-      const hit = at.fly < 0.05 && !engine.pointer.over ? engine.pick() : null;
-      const s = engine.scenes[at.i];
-      const text = hit && s.describe ? s.describe(hit) : null;
-      if (text !== hover) {
-        hover = text;
-        tip.classList.toggle('on', !!text);
-        root.style.cursor = text && s.press ? 'pointer' : '';
-        if (text) tip.textContent = text;
-      }
-    }
   }
   requestAnimationFrame(tick);
   engine.warm();
@@ -203,9 +211,10 @@ async function start() {
     q.ty = (e.clientY / innerHeight) * 2 - 1;
     q.ndc.set(q.tx, -q.ty);
     q.over = !!e.target.closest?.('a,button,.more');
-    const w = innerWidth - e.clientX < 320;
-    tip.style.transform = `translate(${e.clientX + (w ? -16 : 18)}px, ${e.clientY + 18}px)${w ? ' translateX(-100%)' : ''}`;
+    const w = innerWidth - e.clientX < 320, low = innerHeight - e.clientY < 110;
+    tip.style.transform = `translate(${e.clientX + (w ? -16 : 18)}px, ${e.clientY + (low ? -14 : 18)}px) translate(${w ? '-100%' : 0}, ${low ? '-100%' : 0})`;
   }, { passive: true });
+  root.addEventListener('pointerleave', () => { engine.pointer.ndc.set(9, 9); say(null); });
   addEventListener('click', (e) => {
     if (lost || e.target.closest('a,button')) return;
     engine.pointer.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
@@ -236,17 +245,21 @@ const shot = $('.shot');
 const img = $('img', shot);
 if (fine.matches) {
   let sx = 0, sy = 0;
+  const beside = (e) => {
+    const h = shot.offsetHeight;
+    const x = Math.min(e.clientX + 30, innerWidth - shot.offsetWidth - 20);
+    shot.style.transform = `translate(${x}px, ${clamp(e.clientY - h - 24, 74, innerHeight - h - 10)}px)`;
+  };
   $$('.rows a').forEach((a) => {
-    a.addEventListener('pointerenter', () => {
+    a.addEventListener('pointerenter', (e) => {
       if (!a.dataset.shot) return;
       img.src = a.dataset.shot;
+      beside(e);
       shot.classList.add('on');
     });
     a.addEventListener('pointerleave', () => shot.classList.remove('on'));
     a.addEventListener('pointermove', (e) => {
-      const h = shot.offsetHeight;
-      const x = Math.min(e.clientX + 30, innerWidth - shot.offsetWidth - 20);
-      shot.style.transform = `translate(${x}px, ${clamp(e.clientY - h - 24, 74, innerHeight - h - 10)}px)`;
+      beside(e);
       img.style.setProperty('--ry', `${clamp((e.clientX - sx) * 0.8, -16, 16)}deg`);
       img.style.setProperty('--rx', `${clamp((sy - e.clientY) * 0.8, -12, 12)}deg`);
       sx = e.clientX; sy = e.clientY;
