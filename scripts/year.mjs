@@ -1,5 +1,5 @@
 // Fetches the last year of GitHub contributions and writes the two places that show them:
-// assets/year.json (the 3D city) and the sentence in index.html. Run by .github/workflows/year.yml every night.
+// assets/year.json (the city with the cat on it) and the sentence in index.html. Run by .github/workflows/year.yml every night.
 // GITHUB_TOKEN=... node scripts/year.mjs           writes the files
 // GITHUB_TOKEN=... node scripts/year.mjs --check   only fetches and checks
 import { readFile, writeFile } from 'node:fs/promises';
