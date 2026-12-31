@@ -1,282 +1,209 @@
-// The page: turns scrolling into camera moves, lights the right line of text, and keeps everything usable without 3D.
+// The cat watches the pointer, the scenes play their four steps, and the year becomes a city.
+// Without this file the page still shows every word and every scene's last step.
 const root = document.documentElement;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-const fine = matchMedia('(hover: hover) and (pointer: fine)');
+const dark = matchMedia('(prefers-color-scheme: dark)');
+const hover = matchMedia('(hover: hover)');
 
-const canvas = $('#world');
-const acts = $$('.act').map((el) => ({
-  el, pin: $('.pin', el), panel: $('.panel, .intro', el), scene: el.dataset.scene, beats: $$('.beats li', el), kit: $$('.kit div', el), words: [], top: 0, height: 1,
-}));
+/* The eyes follow the pointer, and go back to the work when it rests. */
+const watchers = () => $$('svg').filter((s) => $('.look', s));
+let resting;
+function watch(e) {
+  for (const svg of watchers()) {
+    const face = $('.face', svg).getBoundingClientRect();
+    if (face.bottom < 0 || face.top > innerHeight) continue;
+    const dx = e.clientX - (face.left + face.width / 2), dy = e.clientY - (face.top + face.height / 2);
+    const far = Math.hypot(dx, dy) || 1, k = Math.min(1, far / 120);
+    svg.style.setProperty('--lx', `${((dx / far) * 8 * k).toFixed(1)}px`);
+    svg.style.setProperty('--ly', `${((dy / far) * (dy > 0 ? 7 : 4) * k).toFixed(1)}px`);
+    svg.style.setProperty('--turn', `${((dx / far) * 4 * k).toFixed(1)}deg`);
+  }
+  clearTimeout(resting);
+  resting = setTimeout(() => watchers().forEach((svg) => ['--lx', '--ly', '--turn'].forEach((p) => svg.style.removeProperty(p))), 2500);
+}
+let queued;
+const look = (e) => { if (!queued) requestAnimationFrame(() => { queued = 0; watch(queuedEvent); }); queued = 1; queuedEvent = e; };
+let queuedEvent;
+addEventListener('pointermove', look, { passive: true });
+addEventListener('pointerdown', look, { passive: true });
 
-/* Headlines: each word rises out of its own line and settles from narrow to wide. */
-const heads = $$('.act h2, .more h2').map((h) => {
-  const text = h.textContent;
-  h.setAttribute('aria-label', text);
-  h.innerHTML = '';
-  const words = text.split(' ').flatMap((w, i) => {
-    const o = document.createElement('span');
-    o.className = 'w';
-    o.setAttribute('aria-hidden', 'true');
-    const s = document.createElement('span');
-    s.textContent = w;
-    o.append(s);
-    h.append(...(i ? [' ', o] : [o]));
-    return [s];
-  });
-  return { h, words, shown: -1, act: h.closest('.act') };
+/* The opening: push a letter yourself, or have the cat do it. */
+const name = $('.name'), onCat = $('.on-cat'), onSun = $('.on-sun');
+function push(wait) {
+  if (still.matches) return;
+  name.classList.remove('push');
+  name.getBoundingClientRect();
+  name.style.setProperty('--wait', wait);
+  name.classList.add('push');
+}
+name.addEventListener('animationend', (e) => {
+  if (e.animationName === 'poke') e.target.classList.remove('poke');
+  if (e.animationName === 'arm') name.classList.remove('push');
 });
-function setHead(head, k) {
-  if (Math.abs(head.shown - k) < 0.002) return;
-  head.shown = k;
-  head.words.forEach((s, i) => {
-    const t = clamp(k * (1 + head.words.length * 0.16) - i * 0.16);
-    const e = 1 - (1 - t) ** 4;
-    s.style.setProperty('--y', `${(1 - e) * 112}%`);
-    s.style.setProperty('--r', `${(1 - e) * 7}deg`);
-    s.style.setProperty('--s', `${76 + e * 28}%`);
-    s.style.setProperty('--g', `${Math.round(420 + e * 380)}`);
-  });
+$$('.letter').forEach((l) => {
+  const poke = (e) => { l.style.setProperty('--way', e.movementX < 0 ? '-7deg' : '7deg'); l.classList.add('poke'); };
+  l.addEventListener('pointerenter', poke);
+  l.addEventListener('pointerdown', poke);
+});
+onCat.hidden = false;
+onCat.addEventListener('click', () => push('-1.3s'));
+push('0s');
+
+/* The dot of the i is the sun or the moon. Clicking it switches, and it is remembered only while it differs from the system. */
+const isNight = () => (root.dataset.theme ? root.dataset.theme === 'night' : dark.matches);
+function sayTheme() {
+  onSun.textContent = isNight() ? 'Switch to day' : 'Switch to night';
+  const picked = root.dataset.theme;
+  $$('meta[name=theme-color]').forEach((m, i) => { m.content = (picked ? picked === 'night' : i === 1) ? '#143A2E' : '#FFB9CB'; });
 }
+onSun.hidden = false;
+onSun.addEventListener('click', () => {
+  const next = isNight() ? 'day' : 'night';
+  if ((next === 'night') === dark.matches) delete root.dataset.theme; else root.dataset.theme = next;
+  try { root.dataset.theme ? localStorage.setItem('theme', next) : localStorage.removeItem('theme'); } catch {}
+  sayTheme();
+});
+dark.addEventListener('change', sayTheme);
+sayTheme();
 
-let engine = null;
-let vh = innerHeight;
-function measure() {
-  vh = innerHeight;
-  // Words taller than the window (a zoomed-in browser, a very low window) scroll through first and are pinned by their end.
-  for (const a of acts) a.pin.style.top = `${Math.min(0, vh - a.pin.offsetHeight)}px`;
-  for (const a of acts) { a.top = a.el.offsetTop; a.height = a.el.offsetHeight; }
-  if (engine) acts.forEach((a, i) => { engine.scenes[i].words = a.panel.getBoundingClientRect().top - a.pin.getBoundingClientRect().top; });
-}
-
-const bar = $('.bar i');
-const caption = $('.caption');
-const intro = $('.intro');
-const links = $$('.top nav a[href^="#"]');
-const more = $('.more');
-let current = '';
-
-/** Where are we? Local progress while the words are pinned, flight while the next section slides in. */
-function locate(y) {
-  let i = 0;
-  for (let k = 0; k < acts.length; k++) if (y >= acts[k].top - 1) i = k;
-  const a = acts[i];
-  const pinned = Math.max(1, a.height - vh);
-  const next = acts[i + 1];
-  const leave = a.top + pinned;
-  const arrive = next ? next.top : Infinity;
-  return { i, p: clamp((y - a.top) / pinned), fly: next ? clamp((y - leave) / (arrive - leave)) : 0 };
-}
-
-function words(at, y) {
-  bar.style.transform = `scaleX(${clamp(y / Math.max(1, root.scrollHeight - vh))})`;
-  const a = acts[at.i];
-  const n = a.beats.length;
-  a.beats.forEach((li, k) => {
-    li.classList.toggle('on', k === Math.min(n - 1, Math.floor(at.p * n)));
-    li.style.setProperty('--fill', clamp(at.p * n - k));
-  });
-  a.kit.forEach((d) => d.classList.toggle('on', at.p * 4 >= +d.dataset.beat));
-  if (at.i === 0 && caption) {
-    const k = clamp((at.p - 0.12) / 0.2);
-    intro.style.opacity = 1 - k;
-    intro.style.transform = `translateY(${-k * 40}px)`;
-    intro.style.visibility = k === 1 ? 'hidden' : '';
-    caption.style.opacity = clamp((at.p - 0.5) / 0.2);
-  }
-  for (const head of heads) {
-    const r = head.h.getBoundingClientRect();
-    if (r.top > vh * 1.1 || r.bottom < -80) { if (r.top > vh) setHead(head, 0); continue; }
-    // Words low on a tall screen never climb far: they are done by the time their section fills the window.
-    const pinned = head.act ? 1 - head.act.getBoundingClientRect().top / (vh * 0.5) : 0;
-    setHead(head, clamp(Math.max((vh * 0.96 - r.top) / (vh * 0.34), pinned)));
-  }
-  // Plain text scrolls under the menu only in the solid section, so the menu gets a solid back there.
-  const m = more.getBoundingClientRect();
-  const covered = m.top < 80 && m.bottom > 80;
-  root.classList.toggle('solid', covered || a.pin.style.top.startsWith('-'));
-  const id = covered ? 'support' : at.fly > 0.6 && acts[at.i + 1] ? acts[at.i + 1].el.id : a.el.id;
-  if (id !== current) {
-    current = id;
-    const group = ['support', 'teacher', 'research', 'dineflow', 'orders'].includes(id) ? '#support' : `#${id}`;
-    links.forEach((l) => (l.getAttribute('href') === group ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')));
-  }
-}
-
-let lost = false;
-/** The page without 3D: every word in plain sight. Also where we land if the graphics chip gives up halfway. */
-const flat = () => {
-  const here = engine && acts[engine.state.i];
-  lost = true;
-  root.classList.add('flat');
-  root.classList.remove('gl', 'solid');
-  root.style.cursor = '';
-  tip.classList.remove('on');
-  [intro, caption].forEach((e) => e.removeAttribute('style'));
-  links.forEach((l) => l.removeAttribute('aria-current'));
-  heads.forEach((h) => setHead(h, 1));
-  measure();
-  if (here && here !== acts[0]) here.el.scrollIntoView({ behavior: 'instant' });
-};
-
-function webgl() {
-  try { return !!document.createElement('canvas').getContext('webgl2'); } catch { return false; }
-}
-
-const tip = $('#tip');
-
-async function start() {
-  measure();
-  const [{ createEngine }] = await Promise.all([
-    import('./engine.js'),
-    document.fonts.load('700 40px "Mona Sans"').catch(() => 0),
-  ]);
-  // The opening loads first; the rest arrive while the visitor reads it.
-  const calm = still.matches;
-  const load = (name) => import(`./scenes/${name}.js`).then((m) => m.default);
-  const names = acts.map((a) => a.scene);
-  const defs = await Promise.all(names.map(load));
-  engine = await createEngine(canvas, defs, { calm });
-  await engine.warm(() => lost); // everything is ready before anything moves
-  if (lost) return;
-  window.engine = engine;
-  root.classList.add('gl'); // the plain name stays until the 3D one is ready to take over
-  measure();
-
-  let last = performance.now(), lastY = scrollY, touched = last;
-  let hover = null;
-  let settled = 0, rest = 0;
-  let looked = 0;
-  let seat = null, wide = innerWidth;
-  /* The label beside the pointer. */
-  function say(text, s) {
-    if (text === hover) return;
-    hover = text;
-    tip.classList.toggle('on', !!text);
-    root.style.cursor = text && s?.press ? 'pointer' : '';
-    if (text) tip.textContent = text;
-  }
-  function feel(at) {
-    const q = engine.pointer, b = acts[at.i].panel.getBoundingClientRect();
-    const x = ((q.ndc.x + 1) / 2) * innerWidth, y = ((1 - q.ndc.y) / 2) * vh;
-    const onWords = x < b.right && x > b.left - 40 && y > b.top - 10 && y < b.bottom + 10;
-    const s = engine.scenes[at.i];
-    const hit = at.fly < 0.05 && !q.over && !onWords && Math.abs(q.ndc.x) <= 1 ? engine.pick() : null;
-    say((hit && s.describe?.(hit)) || null, s);
-  }
-  function tick(now) {
-    if (lost) return;
-    requestAnimationFrame(tick);
-    if (document.hidden) { last = now; return; }
-    const y = scrollY;
-    if (y !== lastY) { lastY = y; touched = now; }
-    // Nobody looking closely: another window in front, or nothing touched for a while. Half the pictures are plenty then,
-    // and the laptop stays cool.
-    const easy = !document.hasFocus() || now - touched > 20000;
-    if (easy && now - last < 30) return;
-    const gap = now - last;
-    last = now;
-    const at = seat = locate(y);
-    words(at, y);
-    // Nothing to draw while the solid "more" section covers the whole window.
-    const r = more.getBoundingClientRect();
-    if (r.top <= 0 && r.bottom >= vh) return say(null);
-    if (fine.matches && looked++ % 4 === 0) feel(at);
-    if (calm) {
-      // Draw only when something changed.
-      const key = `${at.i}|${at.p.toFixed(3)}|${at.fly.toFixed(3)}|${innerWidth}`;
-      if (key !== settled) { settled = key; rest = 0; }
-      // Keep drawing for a moment after a change: the picture sharpens over a few dozen frames.
-      if (++rest > 40) return;
+/* The scenes. Each plays once when it comes into view; any step can be picked, which stops the playing. */
+const STAGES = $$('.stages b').map((b) => b.textContent);
+const approve = $('.approve');
+const projects = $$('.project').map((el) => {
+  const p = { el, timers: [], buttons: [] };
+  const stop = () => { p.timers.forEach(clearTimeout); p.timers = []; };
+  const later = (f, ms) => p.timers.push(setTimeout(f, ms));
+  p.show = (n) => {
+    el.dataset.step = n;
+    p.buttons.forEach((b, i) => (i + 1 === n ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current')));
+    if (el.id === 'support') approve.textContent = n === 4 ? 'Start again' : 'Approve the refund', approve.hidden = n < 3;
+    if (el.id === 'teacher' && n === 2) {
+      const say = (i) => {
+        $('#stage').textContent = `Stage ${i + 1} of 10`;
+        const [a, ...b] = STAGES[i].split(' ');
+        const [one, two] = $$('#stage-name tspan');
+        one.textContent = a; two.textContent = b.join(' ');
+        if (i < 9 && !still.matches) later(() => say(i + 1), 480);
+      };
+      say(still.matches ? 9 : 0);
     }
-    engine.go(at.i, at.p, at.fly);
-    engine.frame(Math.min(0.1, gap / 1000)); // on a busy machine things skip rather than crawl
-    if (gap < 200 && !easy) engine.pipe.pace(gap);
-  }
-  requestAnimationFrame(tick);
-
-  addEventListener('resize', () => {
-    if (lost) return measure();
-    measure();
-    engine.resize();
-    settled = 0;
-    // Turning a phone changes every height: go back to the moment the visitor was looking at.
-    if (seat && innerWidth !== wide) {
-      const a = acts[seat.i], pinned = Math.max(1, a.height - vh), next = acts[seat.i + 1];
-      const leave = a.top + pinned;
-      scrollTo({ top: seat.fly > 0 && next ? leave + seat.fly * (next.top - leave) : a.top + seat.p * pinned, behavior: 'instant' });
-    }
-    wide = innerWidth;
-  });
-  ['pointerdown', 'keydown', 'focus'].forEach((n) => addEventListener(n, () => { touched = performance.now(); }, { passive: true }));
-  addEventListener('pointermove', (e) => {
-    touched = performance.now();
-    const q = engine.pointer;
-    q.tx = (e.clientX / innerWidth) * 2 - 1;
-    q.ty = (e.clientY / innerHeight) * 2 - 1;
-    q.ndc.set(q.tx, -q.ty);
-    q.over = !!e.target.closest?.('a,button,.more');
-    const w = innerWidth - e.clientX < 320, low = innerHeight - e.clientY < 110;
-    tip.style.transform = `translate(${e.clientX + (w ? -16 : 18)}px, ${e.clientY + (low ? -14 : 18)}px) translate(${w ? '-100%' : 0}, ${low ? '-100%' : 0})`;
-  }, { passive: true });
-  root.addEventListener('pointerleave', () => { engine.pointer.ndc.set(9, 9); say(null); });
-  addEventListener('click', (e) => {
-    if (lost || e.target.closest('a,button')) return;
-    engine.pointer.ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    const s = engine.scenes[engine.state.i];
-    const hit = s.press && engine.pick();
-    if (!hit || s.press(hit) === 'stay') return;
-    // Pressing Approve early plays the payout by scrolling to it.
-    const a = acts[engine.state.i];
-    const to = a.top + (a.height - vh) * 0.985;
-    if (scrollY < to - 40) scrollTo({ top: to, behavior: engine.calm ? 'auto' : 'smooth' });
-  });
-  canvas.addEventListener('webglcontextlost', flat);
-  // When the graphics chip comes back, start afresh, but only once, in case it keeps failing.
-  canvas.addEventListener('webglcontextrestored', () => {
-    try { if (sessionStorage.getItem('again')) return; sessionStorage.setItem('again', '1'); } catch { return; }
-    location.reload();
-  });
-  still.addEventListener('change', () => location.reload());
-}
-
-/* Screenshot that follows the pointer over the project list. */
-const shot = $('.shot');
-const img = $('img', shot);
-if (fine.matches) {
-  let sx = 0, sy = 0;
-  const beside = (e) => {
-    const h = shot.offsetHeight;
-    const x = Math.min(e.clientX + 30, innerWidth - shot.offsetWidth - 20);
-    shot.style.transform = `translate(${x}px, ${clamp(e.clientY - h - 24, 74, innerHeight - h - 10)}px)`;
   };
-  $$('.rows a').forEach((a) => {
-    a.addEventListener('pointerenter', (e) => {
-      if (!a.dataset.shot) return;
-      img.src = a.dataset.shot;
-      beside(e);
-      shot.classList.add('on');
-    });
-    a.addEventListener('pointerleave', () => shot.classList.remove('on'));
-    a.addEventListener('pointermove', (e) => {
-      beside(e);
-      img.style.setProperty('--ry', `${clamp((e.clientX - sx) * 0.8, -16, 16)}deg`);
-      img.style.setProperty('--rx', `${clamp((sy - e.clientY) * 0.8, -12, 12)}deg`);
-      sx = e.clientX; sy = e.clientY;
-    });
+  p.pick = (n) => { stop(); p.show(n); };
+  p.play = () => {
+    stop();
+    p.show(1);
+    // The refund waits at step 3, because only a person can approve it.
+    const at = { support: [1500, 3000], teacher: [2600, 7800, 10400], research: [2200, 4400, 7400] }[el.id] ?? [2400, 5000, 7800];
+    at.forEach((ms, i) => later(() => p.show(i + 2), ms));
+  };
+  p.buttons = $$('.beats li', el).map((li, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    const line = document.createElement('span');
+    line.append(...li.childNodes);
+    b.append(line);
+    li.append(b);
+    b.addEventListener('click', () => p.pick(i + 1));
+    return b;
   });
-  /* Buttons lean toward the pointer. */
-  if (!still.matches) $$('.btn').forEach((b) => {
-    b.addEventListener('pointermove', (e) => {
-      const r = b.getBoundingClientRect();
-      b.style.setProperty('--x', `${(e.clientX - r.left - r.width / 2) * 0.16}px`);
-      b.style.setProperty('--yy', `${(e.clientY - r.top - r.height / 2) * 0.28}px`);
-    });
-    b.addEventListener('pointerleave', () => { b.style.setProperty('--x', '0px'); b.style.setProperty('--yy', '0px'); });
-  });
+  p.show(still.matches ? 4 : 1);
+  return p;
+});
+approve.addEventListener('click', () => {
+  const p = projects[0];
+  p.el.dataset.step === '4' ? p.play() : p.pick(4);
+});
+if (!still.matches) {
+  const seen = new IntersectionObserver((list) => list.forEach((e) => {
+    if (!e.isIntersecting) return;
+    seen.unobserve(e.target);
+    const p = projects.find((q) => $('.room', q.el) === e.target);
+    if (p.el.dataset.step === '1') p.play();
+  }), { threshold: 0.55 });
+  projects.forEach((p) => seen.observe($('.room', p.el)));
 }
 
-if (webgl()) start().catch((e) => { console.error(e); flat(); });
-else flat();
+/* BharatCommerce: point at a month. */
+const month = $('#month'), months = $$('.month');
+months.forEach((m) => {
+  const on = () => { months.forEach((o) => o.classList.toggle('on', o === m)); month.textContent = m.dataset.say; };
+  m.addEventListener('pointerenter', on);
+  m.addEventListener('pointerdown', on);
+});
+months[10].classList.add('on');
+
+/* A look at the smaller projects that have a screenshot. */
+if (hover.matches) $$('.rows a[data-shot]').forEach((a) => {
+  const img = new Image();
+  img.className = 'shot'; img.alt = ''; img.loading = 'lazy'; img.src = a.dataset.shot;
+  a.after(img);
+});
+
+/* Where are we? */
+const links = $$('.top nav a[href^="#"]');
+const place = new IntersectionObserver((list) => list.forEach((e) => {
+  if (!e.isIntersecting) return;
+  const id = e.target.id;
+  const group = e.target.matches('.project, .more') ? '#support' : `#${id}`;
+  links.forEach((l) => (l.hash === group ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current')));
+}), { rootMargin: '-45% 0px -54% 0px' });
+$$('main > section').forEach((s) => place.observe(s));
+
+/* The year as a city, one tower for every day with work in it. Same geometry as city() on the profile. */
+const day = (from, i) => new Date(Date.parse(from) + i * 864e5);
+const spell = (d) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+function city({ from, days }, narrow) {
+  const [W, H, wx, wy, dx, dy, ox, oy, k] = narrow ? [390, 440, 4.55, 4.9, -10, 5.2, 112, 128, 11.5] : [846, 420, 12.6, 3.7, -11.5, 7.2, 100, 118, 17];
+  const P = (w, d) => [ox + w * wx + d * dx, oy + w * wy + d * dy];
+  const poly = (pts, c) => `<path d="M${pts.map((p) => p.map((v) => v.toFixed(1)).join(' ')).join('L')}Z" fill="${c}"/>`;
+  const best = Math.max(...days), top = days.lastIndexOf(best), n = Math.ceil(days.length / 7);
+  const corners = [P(-0.8, -0.6), P(n + 0.6, -0.6), P(n + 0.6, 7.6), P(-0.8, 7.6)];
+  const low = ([x, y]) => [x, y + 12];
+  const [, b, c, d] = corners;
+  let out = poly(corners, 'var(--plate)') + poly([d, c, low(c), low(d)], 'var(--plate2)') + poly([b, c, low(c), low(b)], 'var(--plate2)');
+  const order = days.map((v, i) => ({ v, i, w: Math.floor(i / 7), r: i % 7 })).filter((t) => t.v).sort((s, t) => s.w * wy + s.r * dy - t.w * wy - t.r * dy);
+  for (const { v, i, w, r } of order) {
+    const h = Math.sqrt(v) * k;
+    const q = [P(w + 0.08, r + 0.08), P(w + 0.92, r + 0.08), P(w + 0.92, r + 0.92), P(w + 0.08, r + 0.92)];
+    const up = q.map(([x, y]) => [x, y - h]);
+    const [t, l, s] = i === top ? ['#FFB56B', '#F28C38', '#C9601A'] : ['var(--top)', 'var(--left)', 'var(--right)'];
+    out += `<g class="tower-day" data-i="${i}">${poly([q[3], q[2], up[2], up[3]], l)}${poly([q[1], q[2], up[2], up[1]], s)}${poly(up, t)}</g>`;
+    if (i === top) {
+      const z = narrow ? 0.36 : 0.44, x = up.reduce((a, p) => a + p[0], 0) / 4, y = up.reduce((a, p) => a + p[1], 0) / 4;
+      out += `<g transform="translate(${(x - 126 * z).toFixed(1)} ${(y - 297 * z).toFixed(1)}) scale(${z})">${$('.sitter .cat').outerHTML}</g>`;
+    }
+  }
+  let seen = -9;
+  days.forEach((_, i) => {
+    const w = Math.floor(i / 7), date = day(from, i);
+    if (date.getUTCDate() !== 1 || w - seen < (narrow ? 8 : 4) || w >= n - 1) return;
+    const [x, y] = P(w, 7.6);
+    out += `<text x="${(x - (narrow ? 6 : 4)).toFixed(1)}" y="${(y + (narrow ? 34 : 36)).toFixed(1)}" font-size="${narrow ? 19 : 18}" fill="var(--name)"${narrow ? ' text-anchor="end"' : ''}>${date.toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })}</text>`;
+    seen = w;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${out}</svg>`;
+}
+const year = await fetch('assets/year.json').then((r) => r.json()).catch(() => null);
+if (year) {
+  const best = Math.max(...year.days), sums = {};
+  year.days.forEach((v, i) => { const m = day(year.from, i).toISOString().slice(0, 7); sums[m] = (sums[m] ?? 0) + v; });
+  const busy = Object.keys(sums).reduce((a, b) => (sums[b] > sums[a] ? b : a));
+  const rest = `Best day ${spell(day(year.from, year.days.lastIndexOf(best)))}, with ${best}. Busiest month ${new Date(`${busy}-01`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })}, with ${sums[busy]}.`;
+  const say = $('#say'), box = $('#city'), small = matchMedia('(max-width: 600px)');
+  const draw = () => { box.innerHTML = city(year, small.matches); say.textContent = rest; };
+  const point = (e) => {
+    const t = e.target.closest('.tower-day');
+    $('.lit', box)?.classList.remove('lit');
+    if (!t) { say.textContent = rest; return; }
+    t.classList.add('lit');
+    const v = year.days[t.dataset.i];
+    say.textContent = `${spell(day(year.from, +t.dataset.i))}: ${v} contribution${v === 1 ? '' : 's'}.`;
+  };
+  box.addEventListener('pointerover', point);
+  box.addEventListener('pointerdown', point);
+  box.addEventListener('pointerleave', point);
+  small.addEventListener('change', draw);
+  draw();
+}
