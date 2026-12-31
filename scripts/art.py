@@ -144,7 +144,7 @@ def teacher():
     marks += f'<path class="weak f3" d="{curve(3)}" stroke="{RED}" stroke-width="13" fill="none" opacity=".55"/>'
     grey = f'<g class="o1">{"".join(bar(202, 214+i*22, w) for i, w in enumerate((120, 104, 116, 78)))}</g>'
     stage = f'<g class="o2">{words("Stage 10 of 10", 200, 226, 17, RED, "b", " id=" + chr(34) + "stage" + chr(34))}<text class="d" fill="{INK}" font-size="20" id="stage-name"><tspan x="200" y="254">Publishing</tspan><tspan x="200" y="277"></tspan></text></g>'
-    score = f'<g class="o3">{check(202, 230)}{words("Matches", 230, 237, 20)}<path d="M203 280v-24l22 7l-22 7" fill="{RED}" stroke="{RED}" stroke-width="4" stroke-linejoin="round"/>{words("Weak", 234, 276, 20)}</g>'
+    score = f'<g class="o3">{check(202, 230)}{words("Similar", 230, 237, 20)}<path d="M203 280v-24l22 7l-22 7" fill="{RED}" stroke="{RED}" stroke-width="4" stroke-linejoin="round"/>{words("Flagged", 234, 276, 20)}</g>'
     done = "".join(words(t, 200, 224 + i * 30, 19) + check(314, 219 + i * 30, .8) for i, t in enumerate(("Lesson plan", "Teacher guide", "Assessment")))
     return scene(f'<g transform="translate(186 112) scale(1.16)">{head()}</g>'
                  f'<path d="M22 186L186 204L350 186V318H22Z" fill="{RED}"/><path d="M34 182Q110 164 186 192Q262 164 338 182V302Q262 288 186 312Q110 288 34 302Z" fill="{PAPER}"/>'
